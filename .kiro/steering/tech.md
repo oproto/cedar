@@ -1,0 +1,49 @@
+# Technology Stack
+
+## Framework & Runtime
+- **.NET 10 SDK**, target framework `net10.0`
+- **C# 14** (`LangVersion` 14.0) with nullable reference types enabled
+- `Oproto.Cedar.SourceGenerator` and `Oproto.Cedar.Build` target `netstandard2.0`
+- **AOT and trimmer compatible**: `IsAotCompatible`, `IsTrimmable` and `EnableTrimAnalyzer` are set in `Directory.Build.props`. AWS Lambda is a target.
+
+## Build System
+- **MSBuild** with **NuGet Central Package Management** (`Directory.Packages.props`)
+- Version comes from `-p:Version=x.y.z`; local default is `0.0.0-dev`
+- Packable projects use `GeneratePackageOnBuild`, so build in Release with `/maxcpucount:1` before `dotnet pack`
+
+## Testing Framework
+- **xunit** with **AwesomeAssertions** and **Coverlet** (`coverlet.collector`)
+- Test projects are named `<Project>.UnitTests`
+
+## Common Commands
+
+```bash
+dotnet restore
+dotnet build
+dotnet test
+dotnet build -c Release /maxcpucount:1
+dotnet pack -c Release --no-build
+```
+
+### Source Generator
+The build server caches the source generator in memory. After changing it, run:
+```bash
+dotnet build-server shutdown
+```
+
+### Documentation validation
+```bash
+dotnet run --project tools/docs-validate -c Release -- all
+dotnet test tools/docs-validate.Tests -c Release
+```
+
+### Cedar CLI validation
+CI validates a hand-written fixture in `tests/fixtures/cedar` with the Cedar CLI, installed through cargo at the pinned version (`CEDAR_CLI_VERSION` in the test workflow):
+```bash
+cargo install cedar-policy-cli --version "=<pinned version>" --locked
+```
+
+## Async Conventions
+- **ConfigureAwait(false)**: All `await` calls in library projects MUST use `.ConfigureAwait(false)`.
+  - Applies to: `Oproto.Cedar/`, `Oproto.Cedar.Merge/`, `Oproto.Cedar.Merge.Tool/`, `Oproto.Cedar.Merge.Cdk/`, `Oproto.Cedar.Merge.Lambda/`, `Oproto.Cedar.Build/`
+  - Does NOT apply to: test projects, example projects, or the source generator (which runs at compile time, not async)

@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+        Standalone docs code-snippet validator. Deliberately NOT part of Oproto.Cedar.sln:
+        the solution feeds the build/test workflows on three OSes and a docs tool should not slow every PR.
+    -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <AssemblyName>docs-validate</AssemblyName>
+        <RootNamespace>DocsValidate</RootNamespace>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <!-- Lets the tool run on a machine that only has a newer runtime installed -->
+        <RollForward>Major</RollForward>
+        <IsPackable>false</IsPackable>
+        <!-- Directory.Build.props turns these on for libraries; a console tool that runs Roslyn must not be AOT/trim constrained -->
+        <IsAotCompatible>false</IsAotCompatible>
+        <IsTrimmable>false</IsTrimmable>
+        <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+        <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+        <!-- The library projects set GeneratePackageOnBuild: building them in parallel races on the shared .nupkg and deps.json files
+             (the CI workflows build the solution with /maxcpucount:1 for the same reason) -->
+        <BuildInParallel>false</BuildInParallel>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+        <PackageReference Include="xunit" />
+    </ItemGroup>
+    <!-- Real libraries: snippets compile against the repo's current code, not a published package.
+         Oproto.Cedar.Merge.Cdk and Oproto.Cedar.Merge.Lambda are deliberately not referenced: HarnessBuilder references every
+         runtime assembly in each snippet compilation, so Amazon.CDK.Lib would be added to every snippet. -->
+    <ItemGroup>
+        <ProjectReference Include="..\..\Oproto.Cedar\Oproto.Cedar.csproj" />
+        <ProjectReference Include="..\..\Oproto.Cedar.Merge\Oproto.Cedar.Merge.csproj" />
+        <!-- ReferenceOutputAssembly=true so the tool can instantiate CedarSourceGenerator and run it per snippet -->
+        <ProjectReference Include="..\..\Oproto.Cedar.SourceGenerator\Oproto.Cedar.SourceGenerator.csproj"
+                          ReferenceOutputAssembly="true" />
+    </ItemGroup>
+    <!-- Fixtures are compiled at run time by HarnessBuilder, never by this project -->
+    <ItemGroup>
+        <Compile Remove="Fixtures/**" />
+        <Content Include="Fixtures/**/*.cs" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+</Project>

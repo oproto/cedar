@@ -1,0 +1,331 @@
+name: Tests
+
+on:
+  push:
+    branches: [ main, develop, 'release/**', 'hotfix/**' ]
+  pull_request:
+    branches: [ main, develop, 'release/**', 'hotfix/**' ]
+  workflow_dispatch:
+  workflow_call:
+
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
+
+jobs:
+  unit-tests:
+    name: Unit Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+      
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      
+      - name: Cache NuGet packages
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.nuget/packages
+            **/obj
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+      
+      - name: Restore dependencies
+        run: dotnet restore
+      
+      - name: Build solution
+        run: dotnet build --configuration Release --no-restore /maxcpucount:1
+      
+      - name: Run Unit Tests
+        shell: bash
+        # No --collect or --settings coverlet.runsettings here: coverage is broken and slow (#273).
+        # Re-enable both once #273 is fixed.
+        run: |
+          mkdir -p ./TestResults/Unit
+          failed=0
+          # Every test project in the solution, so new test projects are picked up automatically.
+          # `tr` normalises the Windows output of `dotnet sln list` (CRLF, backslashes).
+          projects=$(dotnet sln Oproto.Cedar.sln list | tr -d '\r' | tr '\\' '/' \
+            | grep -E 'Tests\.csproj$') || true
+          if [ -z "$projects" ]; then
+            echo "::error::No test projects found in the solution"
+            exit 1
+          fi
+          for proj in $projects; do
+            name=$(basename "$proj" .csproj)
+            echo "::group::$name"
+            # Keep going after a failing project so one run reports every failure.
+            dotnet test "$proj" --configuration Release --no-build \
+              --logger "trx;LogFileName=$name.trx" --results-directory ./TestResults/Unit || failed=1
+            echo "::endgroup::"
+          done
+          exit $failed
+      - name: Upload Unit Test Results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: unit-test-results-${{ matrix.os }}
+          path: ./TestResults/Unit/*.trx
+          retention-days: 30
+          if-no-files-found: warn
+      
+      - name: Upload Unit Test Coverage
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: unit-coverage-${{ matrix.os }}
+          path: ./TestResults/Unit/**/coverage.cobertura.xml
+          retention-days: 30
+          if-no-files-found: warn
+
+
+  # This slot validates the hand-written fixture in tests/fixtures/cedar today.
+  # It will be pointed at generated schemas and policies once the generator exists.
+  cedar-validation:
+    name: Cedar Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CEDAR_CLI_VERSION: '4.15.0'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Check cargo
+        run: cargo --version
+
+      - name: Cache Cedar CLI
+        id: cedar-cli-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cargo/bin/cedar
+          key: cedar-cli-${{ runner.os }}-${{ env.CEDAR_CLI_VERSION }}
+
+      - name: Install Cedar CLI
+        if: steps.cedar-cli-cache.outputs.cache-hit != 'true'
+        run: cargo install cedar-policy-cli --version "=$CEDAR_CLI_VERSION" --locked
+
+      - name: Show Cedar CLI version
+        run: cedar --version
+
+      - name: Validate Cedar fixture
+        run: |
+          cedar validate \
+            --schema tests/fixtures/cedar/schema.cedarschema.json \
+            --schema-format json \
+            --policies tests/fixtures/cedar/policies.cedar
+
+  test-summary:
+    name: Test Summary
+    runs-on: ubuntu-latest
+    needs: [unit-tests, cedar-validation]
+    if: always()
+    
+    steps:
+      - name: Download all unit test results
+        uses: actions/download-artifact@v7
+        with:
+          pattern: 'unit-test-results-*'
+          path: ./test-results/unit
+        continue-on-error: true
+      
+      - name: Download unit test coverage
+        uses: actions/download-artifact@v7
+        with:
+          pattern: 'unit-coverage-*'
+          path: ./coverage/unit
+        continue-on-error: true
+      
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y jq xmlstarlet bc
+          dotnet tool install --global dotnet-reportgenerator-globaltool || dotnet tool update --global dotnet-reportgenerator-globaltool
+      
+      - name: Generate Combined Coverage Report
+        shell: bash
+        run: |
+          mkdir -p ./coverage-report
+          
+          # Check if coverage directory exists
+          if [ ! -d "./coverage" ]; then
+            echo "Coverage directory not found - no coverage artifacts were downloaded"
+            exit 0
+          fi
+          
+          # Find all coverage files
+          COVERAGE_FILES=$(find ./coverage -name "coverage.cobertura.xml" -type f 2>/dev/null | tr '\n' ';')
+          
+          if [ ! -z "$COVERAGE_FILES" ]; then
+            echo "Found coverage files, generating combined report..."
+            reportgenerator \
+              "-reports:$COVERAGE_FILES" \
+              "-targetdir:./coverage-report" \
+              "-reporttypes:Html;JsonSummary;Cobertura;Badges" \
+              "-title:Oproto.Cedar Combined Coverage" \
+              "-tag:${{ github.sha }}"
+            
+            echo "Coverage report generated successfully"
+          else
+            echo "No coverage files found in ./coverage directory"
+          fi
+        continue-on-error: true
+      
+      - name: Upload Combined Coverage Report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: combined-coverage-report
+          path: ./coverage-report/
+          retention-days: 30
+          if-no-files-found: ignore
+      
+
+      - name: Parse Test Results and Generate Summary
+        shell: bash
+        run: |
+          echo "# 📊 Test Results Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # The trx files use a default XML namespace, so xmlstarlet needs it registered
+          TRX_NS="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"
+          # Initialize counters
+          total_unit_tests=0
+          total_unit_passed=0
+          total_unit_failed=0
+          total_unit_skipped=0
+          
+          # Parse unit test results
+          echo "Parsing unit test results..."
+          for trx_file in $(find ./test-results/unit -name "*.trx" -type f 2>/dev/null); do
+            if [ -f "$trx_file" ]; then
+              echo "Processing: $trx_file"
+              
+              # Extract test counts using xmlstarlet
+              total=$(xmlstarlet sel -N t="$TRX_NS" -t -v "//t:TestRun/t:ResultSummary/t:Counters/@total" "$trx_file" 2>/dev/null || echo "0")
+              passed=$(xmlstarlet sel -N t="$TRX_NS" -t -v "//t:TestRun/t:ResultSummary/t:Counters/@passed" "$trx_file" 2>/dev/null || echo "0")
+              failed=$(xmlstarlet sel -N t="$TRX_NS" -t -v "//t:TestRun/t:ResultSummary/t:Counters/@failed" "$trx_file" 2>/dev/null || echo "0")
+              executed=$(xmlstarlet sel -N t="$TRX_NS" -t -v "//t:TestRun/t:ResultSummary/t:Counters/@executed" "$trx_file" 2>/dev/null || echo "0")
+              # xunit skipped tests count in total but not in executed (notExecuted stays 0)
+              skipped=$((${total:-0} - ${executed:-0}))
+              
+              echo "  total=$total passed=$passed failed=$failed skipped=$skipped"
+              total_unit_tests=$((total_unit_tests + total))
+              total_unit_passed=$((total_unit_passed + passed))
+              total_unit_failed=$((total_unit_failed + failed))
+              total_unit_skipped=$((total_unit_skipped + skipped))
+            fi
+          done
+          
+          grand_total=$total_unit_tests
+          grand_passed=$total_unit_passed
+          grand_failed=$total_unit_failed
+          grand_skipped=$total_unit_skipped
+          
+          echo "## Test Execution Status" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # Count platforms
+          unit_platforms=$(find ./test-results/unit -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+          
+          echo "- Unit Test Results: $unit_platforms platform(s)" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          echo "## Platform Coverage" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Tests executed on:" >> $GITHUB_STEP_SUMMARY
+          
+          for os in ubuntu-latest windows-latest macos-latest; do
+            unit_exists=$(find ./test-results/unit -name "*$os*" -type d 2>/dev/null | wc -l)
+            
+            if [ $unit_exists -gt 0 ]; then
+              echo "- ✅ $os" >> $GITHUB_STEP_SUMMARY
+            else
+              echo "- ❌ $os (failed or skipped)" >> $GITHUB_STEP_SUMMARY
+            fi
+          done
+          
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          if [ $grand_total -gt 0 ]; then
+            echo "## 📈 Test Metrics" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            
+            # Calculate pass rate
+            pass_rate=$(awk "BEGIN {printf \"%.1f\", ($grand_passed * 100.0 / $grand_total)}")
+            
+            echo "| Metric | Value |" >> $GITHUB_STEP_SUMMARY
+            echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
+            echo "| Total Tests | $grand_total |" >> $GITHUB_STEP_SUMMARY
+            echo "| ✅ Passed | $grand_passed (${pass_rate}%) |" >> $GITHUB_STEP_SUMMARY
+            
+            if [ $grand_failed -gt 0 ]; then
+              echo "| ❌ Failed | $grand_failed |" >> $GITHUB_STEP_SUMMARY
+            fi
+            
+            if [ $grand_skipped -gt 0 ]; then
+              echo "| ⏭️ Skipped | $grand_skipped |" >> $GITHUB_STEP_SUMMARY
+            fi
+            
+            echo "" >> $GITHUB_STEP_SUMMARY
+            
+            # Breakdown by test type
+            echo "### Test Breakdown" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "| Test Type | Total | Passed | Failed | Skipped |" >> $GITHUB_STEP_SUMMARY
+            echo "|-----------|-------|--------|--------|---------|" >> $GITHUB_STEP_SUMMARY
+            echo "| Unit Tests | $total_unit_tests | $total_unit_passed | $total_unit_failed | $total_unit_skipped |" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "⚠️ No test results found" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          # Process coverage reports
+          if [ -f "./coverage-report/Summary.json" ]; then
+            echo "## 📊 Code Coverage" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            
+            line_coverage=$(jq -r '.summary.linecoverage' "./coverage-report/Summary.json" 2>/dev/null || echo "N/A")
+            branch_coverage=$(jq -r '.summary.branchcoverage' "./coverage-report/Summary.json" 2>/dev/null || echo "N/A")
+            
+            echo "| Metric | Coverage |" >> $GITHUB_STEP_SUMMARY
+            echo "|--------|----------|" >> $GITHUB_STEP_SUMMARY
+            echo "| Line Coverage | ${line_coverage}% |" >> $GITHUB_STEP_SUMMARY
+            echo "| Branch Coverage | ${branch_coverage}% |" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            
+            # Coverage threshold check
+            threshold=70
+            if [ "$line_coverage" != "N/A" ]; then
+              line_num=$(echo "$line_coverage" | sed 's/%//')
+              if (( $(echo "$line_num >= $threshold" | bc -l) )); then
+                echo "✅ **Coverage meets threshold** (≥ ${threshold}%)" >> $GITHUB_STEP_SUMMARY
+              else
+                deficit=$(echo "$threshold - $line_num" | bc)
+                echo "⚠️ **Coverage below threshold** (need ${deficit}% more)" >> $GITHUB_STEP_SUMMARY
+              fi
+            fi
+            echo "" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          echo "---" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "📦 **Artifacts Available:**" >> $GITHUB_STEP_SUMMARY
+          echo "- Test results (TRX files) for all platforms" >> $GITHUB_STEP_SUMMARY
+          echo "- Combined coverage report with detailed metrics" >> $GITHUB_STEP_SUMMARY
+          echo "- Individual platform coverage reports" >> $GITHUB_STEP_SUMMARY

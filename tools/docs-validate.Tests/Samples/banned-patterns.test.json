@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Test rules for BannedPatternTests. They are independent of the repository's banned-patterns.json.",
+  "rules": [
+    {
+      "id": "removed-example-api",
+      "regex": "\\bOldWidget\\.Create\\(",
+      "description": "OldWidget.Create() is an example of a removed API used by the tests.",
+      "evidence": "Test fixture: this rule exists only for BannedPatternTests.",
+      "replacement": "Widget.Build()"
+    }
+  ]
+}

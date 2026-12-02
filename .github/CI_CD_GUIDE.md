@@ -1,0 +1,149 @@
+# CI/CD Guide
+
+This guide explains the CI/CD setup for Oproto.Cedar.
+
+## Overview
+
+The pipeline builds and tests the solution on Linux, Windows and macOS, validates a Cedar schema and policy with the Cedar CLI, and validates the documentation. Nothing is configured on GitHub or NuGet yet. See [MANUAL_SETUP_REQUIRED.md](./MANUAL_SETUP_REQUIRED.md).
+
+## Workflow Structure
+
+| Workflow | File | Purpose |
+|----------|------|---------|
+| Build | `workflows/build.yml` | Release build on three operating systems |
+| Tests | `workflows/test.yml` | Unit tests on three operating systems, Cedar validation, test summary |
+| PR Validation | `workflows/pr-validation.yml` | Changelog check, calls Build and Tests, posts a summary comment |
+| Docs Validation | `workflows/docs-validation.yml` | Runs `tools/docs-validate` |
+| Release | `workflows/release.yml` | Packs, creates the GitHub release, publishes to NuGet.org |
+| Failure Notification | `workflows/failure-notification.yml` | Opens and closes `ci-failure` issues |
+
+All workflows use .NET 10 (`10.0.x`). Builds use `/maxcpucount:1`, because the packable projects pack on build and parallel builds race on the package output.
+
+### Trigger Events
+
+- `build.yml` and `test.yml`: push and pull requests to `main`, `develop`, `release/**` and `hotfix/**`, manual dispatch, and calls from other workflows
+- `pr-validation.yml`: pull requests to the same branches
+- `docs-validation.yml`: pull requests that touch documentation, the validation tool, shared build files or a library project
+- `release.yml`: a pushed tag matching `v*.*.*`
+- `failure-notification.yml`: completion of `Build`, `Tests` or `Release` on `main` or `develop`
+
+## Cedar Validation
+
+The `cedar-validation` job in `test.yml` builds the Cedar CLI and validates the sample in `tests/fixtures/cedar`.
+
+1. `cargo install cedar-policy-cli --version "=$CEDAR_CLI_VERSION" --locked` builds the CLI. `CEDAR_CLI_VERSION` is set in the job's `env`.
+2. `actions/cache` keeps `~/.cargo/bin/cedar` under the key `cedar-cli-<os>-<version>`, so the build only runs on a cache miss.
+3. `cedar validate --schema tests/fixtures/cedar/schema.cedarschema.json --schema-format json --policies tests/fixtures/cedar/policies.cedar` must exit 0.
+
+The fixture is hand-written and proves that the job runs. It says nothing about the future design. Once the generator exists, the job will be pointed at generated schemas and policies.
+
+To bump the CLI, change `CEDAR_CLI_VERSION`, run the command above locally with the same version, and update the pin listed in [PLACEHOLDERS.md](../PLACEHOLDERS.md) if it changes.
+
+## Test Result Reporting
+
+### Artifact Structure
+
+Test results are uploaded as one artifact per operating system:
+
+```
+unit-test-results-ubuntu-latest/
+  └── <project name>.trx   (one file per unit-test project)
+unit-test-results-windows-latest/
+  └── <project name>.trx
+unit-test-results-macos-latest/
+  └── <project name>.trx
+```
+
+### Test Summary Job
+
+The `test-summary` job in `test.yml` runs after the unit tests and the Cedar validation, and:
+
+1. Downloads all test result artifacts
+2. Generates a summary on the GitHub Actions summary page
+3. Shows platform coverage (which platforms passed or failed)
+4. Builds a combined coverage report if coverage files exist (none are produced today)
+
+### Viewing Test Results
+
+- Open the Actions tab, click the workflow run, and read the "Test Summary" section.
+- Download the artifacts for the trx files.
+
+## Local Development
+
+### Running Tests Locally
+
+```bash
+# Run all tests
+dotnet test
+
+# Run one unit-test project
+dotnet test Oproto.Cedar.UnitTests
+
+# Run every unit-test project, as the CI unit-tests job does (see CONTRIBUTING.md, "Running Tests")
+dotnet sln Oproto.Cedar.sln list | tr -d '\r' | tr '\\' '/' \
+  | grep -E 'Tests\.csproj$' \
+  | xargs -n 1 dotnet test
+```
+
+### Running the Cedar validation locally
+
+```bash
+cargo install cedar-policy-cli --version "=4.15.0" --locked
+cedar validate \
+  --schema tests/fixtures/cedar/schema.cedarschema.json \
+  --schema-format json \
+  --policies tests/fixtures/cedar/policies.cedar
+```
+
+Use the version from `CEDAR_CLI_VERSION` in `test.yml`. `cargo` comes from [rustup](https://rustup.rs/).
+
+### Prerequisites
+
+1. **.NET 10 SDK**: required for building and running tests
+2. **Rust toolchain (`cargo`)**: only needed to run the Cedar validation locally
+
+## Troubleshooting
+
+### Cedar CLI build fails or is slow
+
+**Symptom**: the `Cedar Validation` job takes many minutes.
+
+**Solutions**:
+1. A cache miss builds the CLI from source. Later runs with the same `CEDAR_CLI_VERSION` restore the cached binary.
+2. If the cached binary does not run, change the version or delete the cache entry in the repository's Actions caches.
+
+### Cedar validation fails
+
+**Symptom**: `cedar validate` exits non-zero.
+
+**Solutions**:
+1. Read the error in the job log. The CLI reports the policy and the unrecognised type or action.
+2. Run the same command locally with the same CLI version.
+
+### Tests Fail on Specific Platform
+
+**Symptom**: tests pass on some platforms but fail on others.
+
+**Solutions**:
+1. Check platform-specific logs in workflow artifacts
+2. Check file path handling (Windows uses backslashes)
+
+## Best Practices
+
+### CI/CD Configuration
+1. **Keep Workflows Simple**: avoid complex bash scripts in YAML
+2. **Use Artifacts**: upload important files for debugging
+3. **Fail Fast Off**: set `fail-fast: false` to see all platform results
+4. **Clear Naming**: use descriptive job and step names
+
+### Maintenance
+1. **Update Dependencies**: keep the .NET SDK and the pinned Cedar CLI version current
+2. **Monitor Flaky Tests**: address intermittent failures promptly
+3. **Update Documentation**: keep this guide current with changes
+
+## Additional Resources
+
+- [xUnit Documentation](https://xunit.net/)
+- [Cedar documentation](https://docs.cedarpolicy.com/)
+- [GitHub Actions Documentation](https://docs.github.com/en/actions)
+- [.NET Testing Documentation](https://learn.microsoft.com/en-us/dotnet/core/testing/)

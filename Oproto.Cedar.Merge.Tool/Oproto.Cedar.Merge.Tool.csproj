@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <PackAsTool>true</PackAsTool>
+        <!-- Provisional command name -->
+        <ToolCommandName>cedar-merge</ToolCommandName>
+        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+        <IsPackable>true</IsPackable>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="Oproto.Cedar.Merge.Tool.UnitTests" />
+    </ItemGroup>
+    <PropertyGroup>
+        <!-- Package metadata -->
+        <PackageId>Oproto.Cedar.Merge.Tool</PackageId>
+        <Title>Oproto.Cedar.Merge.Tool</Title>
+        <Description>Command-line tool for merging Cedar schema and policy fragments from multiple repositories, for Amazon Verified Permissions. Pre-release placeholder.</Description>
+        <PackageTags>cedar;verified-permissions;amazon-verified-permissions;aws;authorization;merge;dotnet-tool</PackageTags>
+        <PackageReadmeFile>PACKAGE_README.md</PackageReadmeFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <None Include="..\PACKAGE_README.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\Oproto.Cedar.Merge\Oproto.Cedar.Merge.csproj" />
+    </ItemGroup>
+</Project>

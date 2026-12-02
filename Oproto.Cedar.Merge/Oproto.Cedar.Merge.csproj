@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+        <IsPackable>true</IsPackable>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="Oproto.Cedar.Merge.UnitTests" />
+    </ItemGroup>
+    <PropertyGroup>
+        <!-- Package metadata -->
+        <PackageId>Oproto.Cedar.Merge</PackageId>
+        <Title>Oproto.Cedar.Merge</Title>
+        <Description>Library for merging Cedar schema and policy fragments from multiple repositories into one system-wide set, for Amazon Verified Permissions. Pre-release placeholder.</Description>
+        <PackageTags>cedar;verified-permissions;amazon-verified-permissions;aws;authorization;merge;aot</PackageTags>
+        <PackageReadmeFile>PACKAGE_README.md</PackageReadmeFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <None Include="..\PACKAGE_README.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+</Project>

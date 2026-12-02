@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+        <IsPackable>true</IsPackable>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="Oproto.Cedar.UnitTests" />
+    </ItemGroup>
+    <PropertyGroup>
+        <!-- Package metadata -->
+        <PackageId>Oproto.Cedar</PackageId>
+        <Title>Oproto.Cedar</Title>
+        <Description>Define Cedar schema and policy fragments in .NET code, primarily for Amazon Verified Permissions. Pre-release: the design is in progress.</Description>
+        <PackageTags>cedar;verified-permissions;amazon-verified-permissions;aws;authorization;source-generator;aot</PackageTags>
+        <PackageReadmeFile>PACKAGE_README.md</PackageReadmeFile>
+    </PropertyGroup>
+    <!-- Include README in package -->
+    <ItemGroup>
+        <None Include="..\PACKAGE_README.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+    <!--
+        Source Generator bundling using ProjectReference approach.
+        The generator builds before this library, is available as an analyzer during
+        compilation and is packed into analyzers/dotnet/cs/. No runtime dependency is created.
+    -->
+    <ItemGroup>
+        <ProjectReference Include="..\Oproto.Cedar.SourceGenerator\Oproto.Cedar.SourceGenerator.csproj"
+                          PrivateAssets="all"
+                          ReferenceOutputAssembly="false"
+                          OutputItemType="Analyzer" />
+    </ItemGroup>
+    <!-- Pack the source generator into the NuGet package -->
+    <Target Name="IncludeSourceGeneratorInPackage" BeforeTargets="_GetPackageFiles">
+        <ItemGroup>
+            <_PackageFiles Include="..\Oproto.Cedar.SourceGenerator\bin\$(Configuration)\netstandard2.0\Oproto.Cedar.SourceGenerator.dll"
+                           PackagePath="analyzers/dotnet/cs"
+                           BuildAction="None" />
+        </ItemGroup>
+    </Target>
+</Project>

@@ -1,0 +1,30 @@
+<Project>
+  <!-- 
+    Central Package Management (CPM) - All package versions are defined here.
+    Individual .csproj files should use <PackageReference Include="..." /> without Version attribute.
+    See: https://learn.microsoft.com/en-us/nuget/consume-packages/central-package-management
+  -->
+  <!-- Source Generator and MSBuild Task Dependencies -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+    <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="[17.8.43,18.0.0)" />
+  </ItemGroup>
+  <!-- AWS Packages -->
+  <ItemGroup>
+    <PackageVersion Include="Amazon.CDK.Lib" Version="[2.253.0,3.0.0)" />
+    <PackageVersion Include="Constructs" Version="[10.5.0,11.0.0)" />
+    <PackageVersion Include="Amazon.Lambda.Core" Version="[2.5.0,3.0.0)" />
+  </ItemGroup>
+  <!-- Test Framework Packages -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.0" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
+  </ItemGroup>
+  <!-- Test Utility Packages -->
+  <ItemGroup>
+    <PackageVersion Include="AwesomeAssertions" Version="9.3.0" />
+  </ItemGroup>
+</Project>

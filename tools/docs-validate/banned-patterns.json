@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "description": "Patterns that the documentation corrected away from. Applied to fenced code only. Exempt: fences flagged skip, lines containing the cross mark, and docs/DOCUMENTATION_CHANGELOG.md (it quotes old patterns by design). Regexes are .NET, Multiline, matched against the whole fence so a pattern may span lines. Evidence points at the documentation changelog entry or steering section that records the correction. There are no rules yet: the library has no removed or renamed API.",
+  "rules": []
+}

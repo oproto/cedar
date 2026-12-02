@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="Oproto.Cedar.Merge.Lambda.UnitTests" />
+    </ItemGroup>
+    <ItemGroup>
+        <PackageReference Include="Amazon.Lambda.Core" />
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\Oproto.Cedar.Merge\Oproto.Cedar.Merge.csproj" />
+    </ItemGroup>
+</Project>
