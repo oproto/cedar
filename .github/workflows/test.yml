@@ -137,14 +137,14 @@ jobs:
     
     steps:
       - name: Download all unit test results
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: 'unit-test-results-*'
           path: ./test-results/unit
         continue-on-error: true
       
       - name: Download unit test coverage
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: 'unit-coverage-*'
           path: ./coverage/unit
