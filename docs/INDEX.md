@@ -23,6 +23,9 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 
 ## D
 
+**Design decisions**
+- [Design Decisions](design/README.md)
+
 **Deferred work**
 - [Roadmap](ROADMAP.md)
 

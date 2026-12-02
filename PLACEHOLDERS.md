@@ -18,7 +18,10 @@ Values in this repository that are placeholders or copied from another project a
 | Required status-check names (`Build (<os>)`, `Unit Tests (<os>)`, `Cedar Validation`, `Validate PR`), derived from the workflow files and not yet seen on GitHub | `.github/BRANCH_PROTECTION_SETUP.md`, `.github/BRANCH_PROTECTION_QUICK_REFERENCE.md`, `.github/WORKFLOWS.md` | The names GitHub actually shows on the first pull request (called workflows are prefixed with the calling job name) |
 | Repository `oproto/cedar`, which does not exist on GitHub yet | `.github/*.md`, `README.md`, `CONTRIBUTING.md` | Confirm the final owner and name |
 | NuGet.org Trusted Publishing policies and the `Oproto.Cedar` prefix reservation (nothing is configured) | `.github/MANUAL_SETUP_REQUIRED.md`, `.github/workflows/release.yml` | Policies created per package for repo `oproto/cedar`, workflow `release.yml`, environment `production` |
-| `ci-failure` and `dependencies` labels (do not exist yet) | `.github/workflows/failure-notification.yml`, `.github/dependabot.yml` | Labels created in the repository |
+| `ci-failure`, `dependencies` and `github-actions` labels (do not exist yet) | `.github/workflows/failure-notification.yml`, `.github/dependabot.yml` | Labels created in the repository |
+| Placeholder steering files, to be written once the design settles | `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md` | The real API reference and entity patterns |
+| Project descriptions marked "Placeholder." | `README.md` (Projects table) | Real descriptions once each project has a design |
+| Docs domain placeholder excluded from link checks | `tools/docs-validate/README.md`, `tools/docs-validate/lychee.toml` | Remove the exclusion once the real domain exists |
 
 ## Open points
 

@@ -41,10 +41,16 @@ cd cedar
 dotnet restore
 dotnet build
 dotnet test
-dotnet pack
 ```
 
-`dotnet pack` needs a Release build first. See [Getting Started](docs/getting-started/README.md) for details.
+To produce the NuGet packages locally, build in Release first, then pack:
+
+```bash
+dotnet build -c Release /maxcpucount:1
+dotnet pack -c Release --no-build
+```
+
+See [Getting Started](docs/getting-started/README.md) for details.
 
 ## Documentation Guide
 

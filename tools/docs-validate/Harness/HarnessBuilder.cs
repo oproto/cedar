@@ -17,7 +17,7 @@ public sealed class HarnessBuilder
     static readonly string[] ExcludedReferencePrefixes =
     {
         "Microsoft.CodeAnalysis", "docs-validate", "Oproto.Cedar.SourceGenerator", "xunit.runner", "xunit.abstractions", "xunit.execution", "testhost", "Microsoft.TestPlatform",
-        "Microsoft.VisualStudio", "NSubstitute", "Castle.Core", "AwesomeAssertions", "coverlet", "Microsoft.Testing", "Newtonsoft.Json.Bson",
+        "Microsoft.VisualStudio", "AwesomeAssertions", "coverlet", "Microsoft.Testing", "Newtonsoft.Json.Bson",
     };
 
     static readonly Lazy<IReadOnlyList<(string Path, MetadataReference Reference)>> BaseReferenceList = new(() =>

@@ -7,6 +7,7 @@ Oproto.Cedar lets .NET code be the source of truth for Cedar schema and policies
 ## Documentation Structure
 
 - **[Getting Started](getting-started/README.md)**: status, building from source and running the tests
+- **[Design Decisions](design/README.md)**: working record of the design discussion
 - **[Roadmap](ROADMAP.md)**: ideas and deferred work
 - **[Index](INDEX.md)**: alphabetical index of the documentation
 - **[Documentation Changelog](DOCUMENTATION_CHANGELOG.md)**: concept-level documentation changes
