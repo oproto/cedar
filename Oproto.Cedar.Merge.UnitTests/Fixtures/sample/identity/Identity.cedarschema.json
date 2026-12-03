@@ -1,0 +1,34 @@
+{
+  "Identity": {
+    "entityTypes": {
+      "Group": {
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      },
+      "User": {
+        "memberOfTypes": ["Tenant", "Group"],
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "Department": { "type": "String" },
+            "Roles": {
+              "type": "Set",
+              "element": { "type": "String" }
+            }
+          }
+        }
+      },
+      "Tenant": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "Plan": { "type": "String" }
+          }
+        }
+      }
+    },
+    "actions": {}
+  }
+}

@@ -108,7 +108,7 @@ public class PolicyTests
 
         using var document = JsonDocument.Parse(run.PoliciesJson!);
         document.RootElement.GetProperty("namespace").GetString().Should().Be("Billing");
-        document.RootElement.EnumerateObject().Select(property => property.Name).Should().Equal("namespace", "policies");
+        document.RootElement.EnumerateObject().Select(property => property.Name).Should().Equal("formatVersion", "assembly", "namespace", "policies");
         Manifest(run).Select(entry => entry.Name).Should().Equal("A1", "B", "_a", "a", "b");
     }
 

@@ -85,10 +85,10 @@ internal static class FragmentBuilder
             new EquatableArray<DiagnosticInfo>(ordered),
             ns,
             WriteSchema(ns, entities, records, parents, sortedActions),
-            WriteExternals(ns, externals, stringForms),
+            WriteExternals(ns, namespaceInfo.AssemblyName, externals, stringForms),
             // The source positions are not part of the result, so moving a declaration does not generate the constants again.
             sortedActions.Select(action => action with { Location = null }).ToEquatableArray(),
-            policies.IsEmpty ? null : WritePolicies(ns, policies));
+            policies.IsEmpty ? null : WritePolicies(ns, namespaceInfo.AssemblyName, policies));
     }
 
     /// <summary><c>Billing::Invoice</c>. With an empty namespace the name is returned as is.</summary>
@@ -431,10 +431,12 @@ internal static class FragmentBuilder
     }
     // The policy manifest goes in a third file. It carries the Cedar text of every policy and the name that the text does not,
     // because a name is not written into the statement as an annotation.
-    private static string WritePolicies(string ns, EquatableArray<PolicyModel> policies)
+    private static string WritePolicies(string ns, string assemblyName, EquatableArray<PolicyModel> policies)
     {
         var writer = new CedarJsonWriter();
         writer.StartObject();
+        writer.WriteInteger("formatVersion", 1);
+        writer.WriteString("assembly", assemblyName);
         writer.WriteString("namespace", ns);
         writer.WritePropertyName("policies");
         writer.StartArray();
@@ -458,7 +460,7 @@ internal static class FragmentBuilder
     }
 
     // The external references go in a separate file because the Cedar CLI rejects unknown keys in a schema namespace.
-    private static string WriteExternals(string ns, EquatableArray<CedarTypeModel> externals, SortedSet<string> stringForms)
+    private static string WriteExternals(string ns, string assemblyName, EquatableArray<CedarTypeModel> externals, SortedSet<string> stringForms)
     {
         var entries = new List<KeyValuePair<string, CedarTypeModel?>>();
         var stubNames = new HashSet<string>(StringComparer.Ordinal);
@@ -481,6 +483,8 @@ internal static class FragmentBuilder
 
         var writer = new CedarJsonWriter();
         writer.StartObject();
+        writer.WriteInteger("formatVersion", 1);
+        writer.WriteString("assembly", assemblyName);
         writer.WriteString("namespace", ns);
         writer.WritePropertyName("externalTypes");
         writer.StartArray();

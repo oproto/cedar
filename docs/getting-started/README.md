@@ -11,7 +11,7 @@ keywords: ["getting started", "quick start", "schema", "actions", "policies", "b
 
 ## Status
 
-Oproto.Cedar is **pre-release and the design is in progress**. Nothing is published to NuGet, so there is nothing to install yet. The schema side, actions and policies exist: attributes declare Cedar entity types, actions and policies, and a source generator emits a Cedar JSON schema fragment, a policy manifest and a file of external references at build time. The merge tool is not implemented. See [Design Decisions](../design/README.md) for what is decided and what exists.
+Oproto.Cedar is **pre-release and the design is in progress**. Nothing is published to NuGet, so there is nothing to install yet. The schema side, actions and policies exist: attributes declare Cedar entity types, actions and policies, and a source generator emits a Cedar JSON schema fragment, a policy manifest and a file of external references at build time. The merge library and the `cedar-merge` tool combine the fragments of several projects, see [Merge Tool](../merge/README.md). See [Design Decisions](../design/README.md) for what is decided and what exists.
 
 ## Declare a schema
 Reference `Oproto.Cedar`, which ships the source generator as an analyzer and the build task that writes the output files. The package import wires the task. Until a package is published, `examples/Oproto.Cedar.Examples/Oproto.Cedar.Examples.csproj` shows the in-repo wiring: project references to `Oproto.Cedar`, `Oproto.Cedar.SourceGenerator` (with `OutputItemType="Analyzer"` and `ReferenceOutputAssembly="false"`) and `Oproto.Cedar.Build`, plus an import of `Oproto.Cedar/build/Oproto.Cedar.targets`.
@@ -123,6 +123,7 @@ dotnet test tools/docs-validate.Tests -c Release
 - [Cedar Schema](../schema/README.md)
 - [Declaring Entities](../schema/declaring-entities.md)
 - [Actions and Policies](../policies/README.md)
+- [Merge Tool](../merge/README.md)
 
 - [Roadmap](../ROADMAP.md)
 - [Contributing](../../CONTRIBUTING.md)

@@ -1,0 +1,34 @@
+{
+  "formatVersion": 1,
+  "profile": "verified-permissions",
+  "succeeded": true,
+  "sources": [
+    {
+      "name": "billing",
+      "assembly": "GeneratorInput",
+      "schemaFile": "billing/GeneratorInput.cedarschema.json",
+      "externalsFile": "billing/GeneratorInput.cedarexternals.json",
+      "policiesFile": "billing/GeneratorInput.cedarpolicies.json"
+    },
+    {
+      "name": "identity",
+      "assembly": "Identity",
+      "schemaFile": "identity/Identity.cedarschema.json",
+      "externalsFile": "identity/Identity.cedarexternals.json",
+      "policiesFile": null
+    }
+  ],
+  "counts": {
+    "sources": 2,
+    "namespaces": 2,
+    "entityTypes": 4,
+    "commonTypes": 3,
+    "actions": 3,
+    "policies": 5,
+    "templates": 1,
+    "schemaBytes": 1535,
+    "errors": 0,
+    "warnings": 0
+  },
+  "diagnostics": []
+}

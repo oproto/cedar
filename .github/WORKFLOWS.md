@@ -100,7 +100,7 @@ The `unit-tests` job in `test.yml` runs on `ubuntu-latest`, `windows-latest` and
 
 The `cedar-validation` job in `test.yml` runs on `ubuntu-latest`.
 
-- **What it checks:** `tests/fixtures/cedar/validate.sh` builds `examples/Oproto.Cedar.Examples`, reads the schema fragment and the externals file that the `Oproto.Cedar` build task wrote to `examples/Oproto.Cedar.Examples/bin/cedar`, merges it with the hand-written owner fixtures in `tests/fixtures/cedar` and runs `cedar validate` on the result and a policy file. Two negative checks must fail with the expected exit codes.
+- **What it checks:** `tests/fixtures/cedar/validate.sh` builds `examples/Oproto.Cedar.Examples`, reads the schema fragment and the externals file that the `Oproto.Cedar` build task wrote to `examples/Oproto.Cedar.Examples/bin/cedar`, merges it with the hand-written owner fixtures in `tests/fixtures/cedar/identity` using the merge tool (`cedar-merge merge --cedar-validate`) and validates the generated policies against the merged schema. Two negative checks must fail with the expected exit codes.
 - **CLI version:** `CEDAR_CLI_VERSION` in the job's `env` pins the `cedar-policy-cli` crate. The job builds it with `cargo install --locked` and caches `~/.cargo/bin/cedar` under a key that includes the version. Changing the pin changes the key.
 - **Status check:** the check is named `Cedar Validation`.
 

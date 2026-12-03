@@ -2,7 +2,6 @@
     <PropertyGroup>
         <OutputType>Exe</OutputType>
         <PackAsTool>true</PackAsTool>
-        <!-- Provisional command name -->
         <ToolCommandName>cedar-merge</ToolCommandName>
         <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
         <IsPackable>true</IsPackable>
@@ -15,7 +14,7 @@
         <!-- Package metadata -->
         <PackageId>Oproto.Cedar.Merge.Tool</PackageId>
         <Title>Oproto.Cedar.Merge.Tool</Title>
-        <Description>Command-line tool for merging Cedar schema and policy fragments from multiple repositories, for Amazon Verified Permissions. Pre-release placeholder.</Description>
+        <Description>Command-line tool for merging Cedar schema and policy fragments from multiple repositories, for Amazon Verified Permissions.</Description>
         <PackageTags>cedar;verified-permissions;amazon-verified-permissions;aws;authorization;merge;dotnet-tool</PackageTags>
         <PackageReadmeFile>PACKAGE_README.md</PackageReadmeFile>
     </PropertyGroup>

@@ -320,6 +320,8 @@ public class BuildTaskIntegrationTests
 
     private const string ExpectedPolicies = """
         {
+          "formatVersion": 1,
+          "assembly": "Sample",
           "namespace": "Sample",
           "policies": [
             {
@@ -357,6 +359,8 @@ public class BuildTaskIntegrationTests
         """;
     private const string ExpectedExternals = """
         {
+          "formatVersion": 1,
+          "assembly": "Sample",
           "namespace": "Sample",
           "externalTypes": []
         }

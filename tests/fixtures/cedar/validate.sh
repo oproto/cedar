@@ -41,6 +41,7 @@ for file in "$schema" "$externals" "$manifest"; do
 done
 
 merged="$out/merged.cedarschema.json"
+mergedManifest="$out/merged.cedarpolicies.json"
 policies="$out/policies.cedar"
 echo "== Check the generated fragment"
 jq -e '.Billing.entityTypes.Invoice.memberOfTypes == ["Identity::Tenant"]' "$schema" >/dev/null
@@ -55,17 +56,24 @@ jq -e '.Billing.commonTypes.ReadContext.attributes | keys == ["MfaPresent", "Req
 jq -e '.Billing.commonTypes.RequestContext.attributes | keys == ["ApprovalTicket", "MfaPresent", "RequestId"]' "$schema" >/dev/null
 jq -e '.Billing.commonTypes | has("CallerContext") | not' "$schema" >/dev/null
 echo "== Check the generated policy manifest"
+jq -e '.formatVersion == 1 and .assembly == "Oproto.Cedar.Examples"' "$externals" >/dev/null
+jq -e '.formatVersion == 1 and .assembly == "Oproto.Cedar.Examples"' "$manifest" >/dev/null
+jq -e 'has("formatVersion") | not' "$schema" >/dev/null
+jq -e 'has("assembly") | not' "$schema" >/dev/null
 jq -e '.namespace == "Billing"' "$manifest" >/dev/null
 jq -e '[.policies[].name] == ["ApproversNeedMfa", "DelegatedRead", "NobodyVoidsPaidInvoices", "TenantReadsSentInvoices", "finance-can-read-invoices"]' "$manifest" >/dev/null
 jq -e '[.policies[] | select(.kind == "template") | .name] == ["DelegatedRead"]' "$manifest" >/dev/null
 jq -e 'all(.policies[]; (.statement | contains("@")) | not)' "$manifest" >/dev/null
 jq -e 'all(.policies[]; .statement | contains("Billing::Action"))' "$manifest" >/dev/null
-# The statements, static and template, are one Cedar policy file.
-jq -r '[.policies[].statement] | join("\n\n")' "$manifest" > "$policies"
-# Stand-in for the merge tool: deep-merge the generated fragment with the schema of the owner of the Identity types.
-jq -s '.[0] * .[1]' "$schema" "$fixtures/identity.cedarschema.json" > "$merged"
-echo "== Positive: the generated policies validate against the generated schema merged with the owner fixture"
-cedar validate --schema "$merged" --schema-format json --policies "$policies"
+echo "== Build the merge tool"
+dotnet build "$repo/Oproto.Cedar.Merge.Tool" -c Release -maxcpucount:1 -nologo
+merge_tool() {
+    dotnet "$repo/Oproto.Cedar.Merge.Tool/bin/Release/net10.0/Oproto.Cedar.Merge.Tool.dll" "$@"
+}
+# Two sources: the generated files of the example and the hand-written files of the owner of the Identity types.
+mkdir -p "$out/fragments/billing" "$out/fragments/identity"
+cp "$schema" "$externals" "$manifest" "$out/fragments/billing/"
+cp "$fixtures"/identity/* "$out/fragments/identity/"
 # Runs a command that must fail with an exact exit code and print a message fragment.
 expect_failure() {
     local label="$1" code="$2" fragment="$3"
@@ -88,9 +96,19 @@ expect_failure() {
     echo "ok ($label): exit $status, output mentions '$fragment'"
 }
 
-echo "== Negative 1: generated fragment without the Identity schema must not validate"
+echo "== Positive: the merge tool merges both sources and the generated policies validate against the merged schema"
+merge_tool merge --input "$out/fragments" --output-dir "$out" --cedar-validate --cedar-path "$(command -v cedar)"
+# The statements of the merged manifest, static and template, are one Cedar policy file.
+jq -r '[.policies[].statement] | join("\n\n")' "$mergedManifest" > "$policies"
+echo "== Negative 1: the generated source without the Identity source must not merge"
+mkdir -p "$out/fragments-billing-only/billing"
+cp "$schema" "$externals" "$manifest" "$out/fragments-billing-only/billing/"
 expect_failure "unresolved external reference" 1 "Identity::Tenant" \
-    cedar validate --schema "$schema" --schema-format json --policies "$policies"
+    merge_tool merge --input "$out/fragments-billing-only" --output-dir "$out/billing-only"
+if [ -e "$out/billing-only/merged.cedarschema.json" ]; then
+    echo "FAIL (unresolved external reference): the tool wrote a merged schema" >&2
+    exit 1
+fi
 echo "== Negative 2: a policy that uses an unknown attribute must not validate"
 expect_failure "invalid policy" 3 "Nope" \
     cedar validate --schema "$merged" --schema-format json --policies "$fixtures/policies-invalid.cedar"

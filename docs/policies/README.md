@@ -30,6 +30,8 @@ The manifest is one JSON file per project. Each policy has a name, a kind, an op
 
 ```json
 {
+  "formatVersion": 1,
+  "assembly": "Billing",
   "namespace": "Billing",
   "policies": [
     {
@@ -52,13 +54,13 @@ The manifest is one JSON file per project. Each policy has a name, a kind, an op
 - The statements carry no `@id` annotation or any other annotation. Whether Amazon Verified Permissions accepts annotations in static policies has not been verified.
 - A manifest is deterministic: the same code gives the same bytes, whatever the order of the files in the project.
 
-`cedar validate --policies` reads Cedar text, not this manifest. To validate the policies of a project with the Cedar CLI, join the statements:
+`formatVersion` is the number `1` and `assembly` is the name of the compilation that wrote the file. `cedar validate --policies` reads Cedar text, not this manifest. The [merge tool](../merge/README.md) merges the manifests of several projects and runs `cedar validate` on the result (`--cedar-validate`). To validate the policies of one project alone with the Cedar CLI, join the statements:
 
 ```bash
 jq -r '[.policies[].statement] | join("\n\n")' bin/cedar/MyProject.cedarpolicies.json > policies.cedar
 ```
 
-`tests/fixtures/cedar/validate.sh` does this for the example and validates the result against the generated schema merged with the schema of the owner of the identity types.
+`tests/fixtures/cedar/validate.sh` merges the example with the owner fragment of the identity types using `cedar-merge` and validates the merged policies against the merged schema.
 
 ## Where the policy file is written
 
@@ -80,5 +82,5 @@ A project that declares only actions or only policies still needs `[assembly: Ce
 
 - The typed form is translated from the syntax at build time. In an IDE, the text of a typed policy can stay stale when only another file changes (for example the namespace or the representation of an enum) until the next full build. Command-line builds are always fresh.
 - An action without a principal type or without a resource type is written with an empty array on that side. The Cedar CLI accepts it. Whether Amazon Verified Permissions accepts it has not been verified.
-- Policy names are unique within a project. Names across projects are for the merge tool, which does not exist yet.
+- Policy names are unique within a project. The merge tool merges policies by name across projects: identical declarations collapse into one, and the same name with different content is `CEDARM011`. See [Merge Rules](../merge/merge-rules.md#policies).
 - Deploying policies to Verified Permissions, `action in [...]`, action groups, policies linked to a template and a runtime `IsAuthorized` call are out of scope. See the [roadmap](../ROADMAP.md).

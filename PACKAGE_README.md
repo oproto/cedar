@@ -4,7 +4,7 @@ Oproto.Cedar lets .NET code be the source of truth for Cedar schema and policies
 
 ## Status
 
-**Pre-release, design in progress.** The schema side, actions and policies work: attributes declare Cedar entity types, actions and policies, and a source generator, shipped inside this package, emits a Cedar JSON schema fragment and a policy manifest at build time. The merge tool is not implemented.
+**Pre-release, design in progress.** The schema side, actions and policies work: attributes declare Cedar entity types, actions and policies, and a source generator, shipped inside this package, emits a Cedar JSON schema fragment and a policy manifest at build time. The `Oproto.Cedar.Merge` library and the `cedar-merge` tool (separate packages) merge the fragments of several projects and check the result against the Verified Permissions limits. Nothing is published to NuGet yet.
 
 ## Example
 ```csharp

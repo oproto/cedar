@@ -67,7 +67,7 @@ public class CedarSourceGeneratorTests
         run.CompilationErrors.Should().BeEmpty();
         run.Namespace.Should().Be("Billing");
         run.SchemaJson.Should().StartWith("{\n  \"Billing\": {");
-        run.ExternalsJson.Should().StartWith("{\n  \"namespace\": \"Billing\"");
+        run.ExternalsJson.Should().StartWith("{\n  \"formatVersion\": 1,\n  \"assembly\": \"GeneratorInput\",\n  \"namespace\": \"Billing\"");
         run.GeneratedSource.Should().Contain("namespace Oproto.Cedar.Generated");
         run.GeneratedSource.Should().Contain("internal static class CedarFragment");
         run.GeneratedSource.Should().Contain("public const string SchemaJson = @\"");

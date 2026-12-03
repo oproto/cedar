@@ -147,7 +147,7 @@ internal sealed record PolicyModel(
     EquatableArray<DiagnosticInfo> Diagnostics);
 
 /// <summary>The value of the assembly's <c>CedarNamespace</c> attribute. <c>Name</c> is null when it is missing.</summary>
-internal sealed record NamespaceInfo(string? Name);
+internal sealed record NamespaceInfo(string? Name, string AssemblyName);
 
 /// <summary>
 /// What the generator produces. <c>SchemaJson</c> is null when nothing is emitted: no Cedar type is declared, or an error was found.

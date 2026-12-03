@@ -93,8 +93,9 @@ jobs:
 
 
   # Builds examples/Oproto.Cedar.Examples, reads the schema, externals and policy manifest files that the
-  # Oproto.Cedar build task writes to bin/cedar, merges the schema with the hand-written owner fixture in
-  # tests/fixtures/cedar and validates the generated policies against it with the Cedar CLI, plus three negative checks.
+  # Oproto.Cedar build task writes to bin/cedar, merges them with the hand-written owner fixture in
+  # tests/fixtures/cedar/identity using the merge tool built from the repository, and validates the generated policies
+  # with the Cedar CLI, plus three negative checks.
   # All of it is in tests/fixtures/cedar/validate.sh.
   cedar-validation:
     name: Cedar Validation

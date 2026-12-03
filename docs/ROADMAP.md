@@ -17,7 +17,7 @@ Ideas and deferred work. Nothing here is committed or scheduled.
 
 - **Typed policy expressions**: `decimal`, `datetime`, `duration` and `ipaddr` operands, string methods, `action in [...]` and action groups. Today these are written as raw Cedar text.
 - **Action hierarchies**: groups declared on the child, as `MemberOf` is for entities.
-- **Policies linked to a template** and the Verified Permissions checks of a target profile.
+- **Policies linked to a template** and the Verified Permissions check for a template with an unconstrained principal or resource. The merge tool checks the size and count limits only, see [Profiles and Limits](merge/profiles.md).
 
 ## Ideas
 

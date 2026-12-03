@@ -66,6 +66,13 @@ internal sealed class CedarJsonWriter
         WriteBoolean(value);
     }
 
+    public void WriteInteger(string name, int value)
+    {
+        WritePropertyName(name);
+        BeforeValue();
+        _builder.Append(value.ToString(CultureInfo.InvariantCulture));
+    }
+
     public override string ToString() => _builder.ToString();
 
     private void BeforeValue()

@@ -1,0 +1,33 @@
+{
+  "formatVersion": 1,
+  "assembly": "GeneratorInput",
+  "namespace": "Billing",
+  "policies": [
+    {
+      "name": "ApproversNeedMfa",
+      "kind": "static",
+      "statement": "permit (\n    principal is Identity::User,\n    action == Billing::Action::\"approveInvoice\",\n    resource is Billing::Invoice\n)\nwhen { principal.Roles.contains(\"approver\") && context.MfaPresent };"
+    },
+    {
+      "name": "DelegatedRead",
+      "kind": "template",
+      "statement": "permit (\n    principal == ?principal,\n    action == Billing::Action::\"readInvoice\",\n    resource == ?resource\n);"
+    },
+    {
+      "name": "NobodyVoidsPaidInvoices",
+      "kind": "static",
+      "statement": "forbid (\n    principal,\n    action == Billing::Action::\"Void\",\n    resource is Billing::Invoice\n)\nwhen { resource.Status == \"Paid\" };"
+    },
+    {
+      "name": "TenantReadsSentInvoices",
+      "kind": "static",
+      "description": "Tenant members read sent invoices.",
+      "statement": "permit (\n    principal is Identity::User,\n    action == Billing::Action::\"readInvoice\",\n    resource is Billing::Invoice\n)\nwhen {\n    resource.Status == \"Sent\" &&\n    resource.Total.greaterThan(decimal(\"0.0\")) &&\n    resource in Identity::Tenant::\"acme\"\n};"
+    },
+    {
+      "name": "finance-can-read-invoices",
+      "kind": "static",
+      "statement": "permit (\n    principal is Identity::User in Identity::Group::\"finance\",\n    action == Billing::Action::\"readInvoice\",\n    resource is Billing::Invoice\n)\nwhen { resource.Status != \"Paid\" };"
+    }
+  ]
+}

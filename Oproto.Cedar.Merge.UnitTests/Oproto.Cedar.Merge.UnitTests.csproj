@@ -21,6 +21,10 @@
         </PackageReference>
     </ItemGroup>
     <ItemGroup>
+        <Content Include="Golden\**\*" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+    <ItemGroup>
         <ProjectReference Include="..\Oproto.Cedar.Merge\Oproto.Cedar.Merge.csproj" />
     </ItemGroup>
 </Project>

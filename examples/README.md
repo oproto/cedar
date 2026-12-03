@@ -9,4 +9,4 @@ dotnet run --project examples/Oproto.Cedar.Examples
 ```
 - `<AssemblyName>.cedarschema.json` is a Cedar JSON schema. `cedar validate` reads it directly once the types that it references exist.
 - `<AssemblyName>.cedarexternals.json` lists the types that this project refers to but does not own, such as `Identity::Tenant`.
-The `cedar-validation` CI job builds this project, merges the generated fragment with hand-written fixtures and validates the result. See [tests/fixtures/cedar](../tests/fixtures/cedar/README.md).
+The `cedar-validation` CI job builds this project, merges the generated fragment with hand-written fixtures using the merge tool and validates the result. See [tests/fixtures/cedar](../tests/fixtures/cedar/README.md).
