@@ -441,16 +441,23 @@ internal static class Sources
             [CedarAttribute] public string Country { get; set; } = "";
         }
 
-        [CedarRecord]
-        public class RequestContext
+        public abstract class CallerContext
         {
+            [CedarAttribute] public string RequestId { get; set; } = "";
             [CedarAttribute] public bool MfaPresent { get; set; }
+        }
+        [CedarRecord]
+        public class ReadContext : CallerContext { }
+        [CedarRecord]
+        public class RequestContext : CallerContext
+        {
+            [CedarAttribute] public string? ApprovalTicket { get; set; }
         }
 
         [CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
         public static class InvoiceActions
         {
-            [CedarAction] public const string Read = "readInvoice";
+            [CedarAction(Context = typeof(ReadContext))] public const string Read = "readInvoice";
             [CedarAction(Context = typeof(RequestContext))] public const string Approve = "approveInvoice";
         }
 

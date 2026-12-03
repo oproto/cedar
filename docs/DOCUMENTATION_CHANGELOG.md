@@ -48,6 +48,17 @@ Each entry follows this structure:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-12-02]
+### Corrected Behavior: inherited properties are exported
+**Affected pages:** `docs/schema/declaring-entities.md`, `docs/schema/diagnostics.md`, `docs/policies/policies.md`, `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md`, `docs/design/README.md`
+- The pages said that only properties declared on the class itself are exported and that inherited properties are not. A marked instance property that a type declares or inherits from a base class of the project is exported now. This applies to `[CedarEntity]` types, `[CedarRecord]` types (action contexts included) and plain classes used as inline records, and to the attribute paths of typed policies. Stubs (`[CedarExternal]`) still export only the properties that they declare.
+- `CEDAR007` no longer applies to a type whose only marked properties are inherited. `CEDAR010` no longer lists "declared on a base class" as a reason.
+### Newly documented: base classes and shared context
+**Affected pages:** `docs/schema/declaring-entities.md#base-classes`, `docs/policies/actions.md#sharing-context-fields`, `docs/schema/diagnostics.md#cedar013`
+- A plain abstract class (no Cedar attribute) can hold marked properties that several records or entities share, for example the context of every action. The generator copies them into each derived type, because a Cedar schema cannot express inheritance. Overrides count once, a hiding property with the same attribute name is `CEDAR006`, and interfaces are not flattened.
+- New diagnostic `CEDAR013` (Base class cannot be read): a base class of another assembly or a generic base class that has marked properties, or a base class that does not resolve. Cedar attributes of referenced assemblies are not read yet.
+### Newly documented: access token claims as a shared context
+**Affected pages:** `docs/policies/actions.md#recipe-access-token-claims-as-shared-context`
+- A copyable recipe declares the claims of a Verified Permissions access token (`scope` as a set of strings, `client_id`, an optional `custom:tenant`) in a record that is a shared base of the action contexts. `Name` writes claim names that C# cannot use as property names, and a typed policy writes a name that is not a plain identifier in bracket notation, for example `context.token["custom:tenant"]`. Oproto.Cedar ships no claim types.
 ### Newly documented: actions
 **Affected pages:** `docs/policies/actions.md`, `docs/policies/README.md`, `docs/schema/README.md`, `docs/getting-started/README.md`, `docs/INDEX.md`, `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md`
 

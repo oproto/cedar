@@ -52,14 +52,14 @@ internal static class TypeAnalyzer
         var attribute = context.Attributes[0];
         var diagnostics = new List<DiagnosticInfo>();
         var mapper = new TypeMapper(context.SemanticModel.Compilation.Assembly, diagnostics);
-        var attributes = mapper.ReadAttributes(type);
+        var attributes = mapper.ReadAttributes(type, flatten: kind != CedarTypeKind.External);
 
         var name = type.Name;
         MemberOfInfo? memberOf = null;
         if (kind == CedarTypeKind.Entity)
         {
             memberOf = ReadMemberOf(attribute, declaration, cancellationToken);
-            CheckFrom(attribute, type, diagnostics);
+            CheckFrom(attribute, type, context.SemanticModel.Compilation.Assembly, diagnostics);
         }
         else if (kind == CedarTypeKind.External)
         {
@@ -110,8 +110,8 @@ internal static class TypeAnalyzer
     private static string Describe(TypedConstant constant) =>
         constant.Kind == TypedConstantKind.Array ? "an array" : constant.Value?.ToString() ?? "null";
 
-    // CEDAR004: every [CedarAttribute] property must exist on the model, with the same type.
-    private static void CheckFrom(AttributeData attribute, INamedTypeSymbol type, List<DiagnosticInfo> diagnostics)
+    // CEDAR004: every [CedarAttribute] property, declared or inherited, must exist on the model, with the same type.
+    private static void CheckFrom(AttributeData attribute, INamedTypeSymbol type, IAssemblySymbol assembly, List<DiagnosticInfo> diagnostics)
     {
         ITypeSymbol? model = null;
         foreach (var argument in attribute.NamedArguments)
@@ -129,7 +129,8 @@ internal static class TypeAnalyzer
         }
 
         var modelName = TypeMapper.Display(model);
-        foreach (var exported in TypeMapper.GetExportedProperties(type))
+        // A base class that cannot be read is reported by ReadAttributes.
+        foreach (var exported in TypeMapper.GetExportedProperties(type, assembly, flatten: true, out _))
         {
             var property = exported.Symbol;
             var linked = FindProperty(model, property.Name);

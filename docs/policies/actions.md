@@ -2,7 +2,7 @@
 title: "Actions"
 category: "policies"
 order: 21
-keywords: ["actions", "CedarActions", "CedarAction", "appliesTo", "context", "CedarActionNames", "principal", "resource"]
+keywords: ["actions", "CedarActions", "CedarAction", "appliesTo", "context", "CedarActionNames", "principal", "resource", "shared context", "base class", "token", "claims"]
 ---
 [Documentation](../README.md) > [Actions and Policies](README.md) > Actions
 
@@ -107,6 +107,117 @@ This declares the actions `Void` and `Archive`. The enum has no `[CedarEnum]` at
 - A type that is both an entity and a stub resolves as the entity.
 - Any other type is `CEDAR008`: [Diagnostics](../schema/diagnostics.md#cedar008).
 
+## Sharing context fields
+Cedar has no built-in context fields, and a schema cannot express inheritance. To share fields across actions, put them in a base class. The generator copies the `[CedarAttribute]` properties of the base classes into every `[CedarRecord]` that derives from it. The base class is a plain abstract class: it needs no Cedar attribute and adds no type to the schema.
+
+```csharp
+using Oproto.Cedar;
+[assembly: CedarNamespace("Billing")]
+[CedarExternal("Identity::User")]
+public sealed class UserRef { }
+[CedarEntity]
+public class Invoice { }
+// The fields that every action of the project receives.
+public abstract class CallerContext
+{
+    [CedarAttribute] public string RequestId { get; set; } = "";
+    [CedarAttribute] public bool MfaPresent { get; set; }
+}
+[CedarRecord]
+public class ReadContext : CallerContext { }
+[CedarRecord]
+public class ApproveContext : CallerContext
+{
+    [CedarAttribute] public string? ApprovalTicket { get; set; }
+}
+[CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction(Context = typeof(ReadContext))] public const string Read = "readInvoice";
+    [CedarAction(Context = typeof(ApproveContext))] public const string Approve = "approveInvoice";
+}
+```
+
+`ReadContext` has `MfaPresent` and `RequestId`. `ApproveContext` has `ApprovalTicket`, `MfaPresent` and `RequestId`. The schema writes the same text as if the properties were declared on each record. A typed policy reads an inherited attribute like any other, for example `c.MfaPresent` in `When<ReadContext>`. The rules for base classes are in [Declaring Entities](../schema/declaring-entities.md#base-classes). A base class from another assembly is not read yet ([CEDAR013](../schema/diagnostics.md#cedar013)).
+### Recipe: access token claims as shared context
+With `IsAuthorizedWithToken`, Amazon Verified Permissions maps the claims of the access token to the context of the request, and the schema must declare them. A policy reads a claim as `context.token.<claim>`. See the [Verified Permissions documentation](https://docs.aws.amazon.com/verifiedpermissions/latest/apireference/API_CreateIdentitySource.html) for how an identity source maps tokens. Oproto.Cedar ships no claim types, because the claims depend on the identity provider. Declare the ones that your policies read:
+
+```csharp
+using System.Collections.Generic;
+using Oproto.Cedar;
+[assembly: CedarNamespace("Billing")]
+[CedarExternal("Identity::User")]
+public sealed class UserRef { }
+[CedarEntity]
+public class Invoice { }
+// The claims that the policies read. A plain class that becomes an inline record.
+// Name writes the claim name, because C# cannot use `client_id` or `custom:tenant` as a property name.
+public class AccessTokenClaims
+{
+    [CedarAttribute(Name = "scope")] public HashSet<string> Scope { get; set; } = new();
+    [CedarAttribute(Name = "client_id")] public string ClientId { get; set; } = "";
+    // A claim that the token may not carry is optional.
+    [CedarAttribute(Name = "custom:tenant")] public string? Tenant { get; set; }
+}
+// The shared base: every context that derives from it has the attribute `token`.
+public abstract class TokenContext
+{
+    [CedarAttribute(Name = "token")] public AccessTokenClaims Token { get; set; } = new();
+}
+[CedarRecord]
+public class ReadContext : TokenContext { }
+[CedarRecord]
+public class ApproveContext : TokenContext
+{
+    [CedarAttribute] public bool MfaPresent { get; set; }
+}
+[CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction(Context = typeof(ReadContext))] public const string Read = "readInvoice";
+    [CedarAction(Context = typeof(ApproveContext))] public const string Approve = "approveInvoice";
+}
+public static class InvoicePolicies
+{
+    [CedarPolicy]
+    public static Policy ReadNeedsScope => Policy.Permit(
+            principal: p => p.Is<UserRef>(),
+            action: a => a.Equals(InvoiceActions.Read),
+            resource: r => r.Is<Invoice>())
+        .When<ReadContext>((p, r, c) => c.Token.Scope.Contains("invoices/read"));
+    [CedarPolicy]
+    public static Policy ApproveNeedsTenantClient => Policy.Permit(
+            principal: p => p.Is<UserRef>(),
+            action: a => a.Equals(InvoiceActions.Approve),
+            resource: r => r.Is<Invoice>())
+        .When<ApproveContext>((p, r, c) =>
+            c.MfaPresent
+            && c.Token.ClientId == "billing-app"
+            && Policy.Has(c.Token.Tenant)
+            && c.Token.Tenant == "acme");
+}
+```
+
+The context of both actions declares `token`, a record with the attributes `client_id` and `scope` (a `Set<String>`), and an optional `custom:tenant`. The manifest lists the policies by name, and the statements are:
+
+```cedar
+permit (
+    principal is Identity::User,
+    action == Billing::Action::"approveInvoice",
+    resource is Billing::Invoice
+)
+when { context.MfaPresent && context.token.client_id == "billing-app" && context.token has "custom:tenant" && context.token["custom:tenant"] == "acme" };
+permit (
+    principal is Identity::User,
+    action == Billing::Action::"readInvoice",
+    resource is Billing::Invoice
+)
+when { context.token.scope.contains("invoices/read") };
+```
+
+- A claim name that is a plain identifier, such as `scope` or `client_id`, is written with a dot. A name with a colon or another character that is not an identifier character is written in bracket notation, `context.token["custom:tenant"]`, and tested with `context.token has "custom:tenant"`. This is the same rule as for any attribute ([Policies](policies.md#conditions)).
+- The attribute names must be spelled as the claims are spelled in the token. The schema does not check them against the identity provider, and this recipe has not been run against Verified Permissions.
+- An application can combine both bases in one chain, for example `TokenContext` over `CallerContext`, because the whole chain of base classes counts.
 ## Names and duplicates
 
 - A constant must have a non-empty value. A value of only whitespace is a valid name, because Cedar allows any string.

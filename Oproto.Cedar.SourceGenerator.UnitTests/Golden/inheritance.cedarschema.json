@@ -1,0 +1,112 @@
+{
+  "Billing": {
+    "commonTypes": {
+      "BaseContext": {
+        "type": "Record",
+        "attributes": {
+          "Tenant": {
+            "type": "String"
+          }
+        }
+      },
+      "ChildContext": {
+        "type": "Record",
+        "attributes": {
+          "Reason": {
+            "type": "String"
+          },
+          "Tenant": {
+            "type": "String"
+          }
+        }
+      },
+      "RequestContext": {
+        "type": "Record",
+        "attributes": {
+          "At": {
+            "type": "Extension",
+            "name": "datetime"
+          },
+          "MfaPresent": {
+            "type": "Boolean"
+          },
+          "RequestId": {
+            "type": "String"
+          }
+        }
+      }
+    },
+    "entityTypes": {
+      "Document": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "At": {
+              "type": "Extension",
+              "name": "datetime"
+            },
+            "RequestId": {
+              "type": "String"
+            },
+            "Subtitle": {
+              "type": "String",
+              "required": false
+            },
+            "Title": {
+              "type": "String"
+            },
+            "Total": {
+              "type": "Record",
+              "attributes": {
+                "Amount": {
+                  "type": "Extension",
+                  "name": "decimal"
+                },
+                "RequestId": {
+                  "type": "String"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Invoice": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "At": {
+              "type": "Extension",
+              "name": "datetime"
+            },
+            "Number": {
+              "type": "String"
+            },
+            "RequestId": {
+              "type": "String"
+            },
+            "Subtitle": {
+              "type": "String",
+              "required": false
+            },
+            "Title": {
+              "type": "String"
+            },
+            "Total": {
+              "type": "Record",
+              "attributes": {
+                "Amount": {
+                  "type": "Extension",
+                  "name": "decimal"
+                },
+                "RequestId": {
+                  "type": "String"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "actions": {}
+  }
+}

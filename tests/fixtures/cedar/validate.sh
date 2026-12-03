@@ -49,6 +49,11 @@ jq -e '[.externalTypes[].name] | index("Identity::Tenant") != null' "$externals"
 jq -e '.externalTypes[] | select(.name == "Identity::Tenant") | .attributes.Plan.type == "String"' "$externals" >/dev/null
 jq -e '.Billing.actions | keys == ["Void", "approveInvoice", "readInvoice"]' "$schema" >/dev/null
 jq -e '.Billing.actions.approveInvoice.appliesTo.context.type == "Billing::RequestContext"' "$schema" >/dev/null
+jq -e '.Billing.actions.readInvoice.appliesTo.context.type == "Billing::ReadContext"' "$schema" >/dev/null
+# Both contexts derive from CallerContext, so the generator flattens its two attributes into each of them.
+jq -e '.Billing.commonTypes.ReadContext.attributes | keys == ["MfaPresent", "RequestId"]' "$schema" >/dev/null
+jq -e '.Billing.commonTypes.RequestContext.attributes | keys == ["ApprovalTicket", "MfaPresent", "RequestId"]' "$schema" >/dev/null
+jq -e '.Billing.commonTypes | has("CallerContext") | not' "$schema" >/dev/null
 echo "== Check the generated policy manifest"
 jq -e '.namespace == "Billing"' "$manifest" >/dev/null
 jq -e '[.policies[].name] == ["ApproversNeedMfa", "DelegatedRead", "NobodyVoidsPaidInvoices", "TenantReadsSentInvoices", "finance-can-read-invoices"]' "$manifest" >/dev/null

@@ -20,6 +20,9 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 - [Actions](policies/actions.md)
 - [Policies](policies/policies.md)
 ## B
+**Base classes (shared attributes and context fields)**
+- [Declaring Entities](schema/declaring-entities.md#base-classes)
+- [Actions](policies/actions.md#sharing-context-fields)
 **Building from source**
 - [Getting Started](getting-started/README.md#build-from-source)
 ## C
@@ -37,7 +40,7 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 - [Design Decisions](design/README.md)
 **Deferred work**
 - [Roadmap](ROADMAP.md)
-**Diagnostics (CEDAR001 to CEDAR012)**
+**Diagnostics (CEDAR001 to CEDAR013)**
 - [Diagnostics](schema/diagnostics.md)
 **Documentation changelog**
 - [Documentation Changelog](DOCUMENTATION_CHANGELOG.md)
@@ -93,6 +96,8 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 ## T
 **Tests, running**
 - [Getting Started](getting-started/README.md#run-the-tests)
+**Token claims (access token context)**
+- [Actions](policies/actions.md#recipe-access-token-claims-as-shared-context)
 **Type mapping**
 - [Type Mapping](schema/type-mapping.md)
 ## V

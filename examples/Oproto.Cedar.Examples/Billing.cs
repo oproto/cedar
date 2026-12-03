@@ -49,18 +49,28 @@ public class BillingAddress
     [CedarAttribute] public string Country { get; set; } = "";
 }
 
-// The context of an action: the attributes that the caller supplies with each request.
-[CedarRecord]
-public class RequestContext
+// Context fields that every action of this project shares. A plain base class needs no Cedar attribute: the
+// generator copies its marked properties into each context record that derives from it.
+public abstract class CallerContext
 {
+    [CedarAttribute] public string RequestId { get; set; } = "";
     [CedarAttribute] public bool MfaPresent { get; set; }
+}
+// The context of an action: the attributes that the caller supplies with each request.
+// ReadContext adds nothing to the shared fields. RequestContext adds one attribute of its own.
+[CedarRecord]
+public class ReadContext : CallerContext { }
+[CedarRecord]
+public class RequestContext : CallerContext
+{
+    [CedarAttribute] public string? ApprovalTicket { get; set; }
 }
 
 // Actions as constants: the value of the constant is the Cedar action name.
 [CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
 public static class InvoiceActions
 {
-    [CedarAction] public const string Read = "readInvoice";
+    [CedarAction(Context = typeof(ReadContext))] public const string Read = "readInvoice";
     [CedarAction(Context = typeof(RequestContext))] public const string Approve = "approveInvoice";
 }
 

@@ -2,11 +2,11 @@
 title: "Diagnostics"
 category: "schema"
 order: 14
-keywords: ["diagnostics", "CEDAR001", "CEDAR002", "CEDAR003", "CEDAR004", "CEDAR005", "CEDAR006", "CEDAR007", "CEDAR008", "CEDAR009", "CEDAR010", "CEDAR011", "CEDAR012", "errors"]
+keywords: ["diagnostics", "CEDAR001", "CEDAR002", "CEDAR003", "CEDAR004", "CEDAR005", "CEDAR006", "CEDAR007", "CEDAR008", "CEDAR009", "CEDAR010", "CEDAR011", "CEDAR012", "CEDAR013", "errors"]
 ---
 [Documentation](../README.md) > [Cedar Schema](README.md) > Diagnostics
 # Diagnostics
-The source generator reports twelve diagnostics. All of them are errors, and the generator emits no `CedarFragment` while one exists, so a broken fragment never looks usable. The help link of each diagnostic points to the heading with its ID on this page.
+The source generator reports thirteen diagnostics. All of them are errors, and the generator emits no `CedarFragment` while one exists, so a broken fragment never looks usable. The help link of each diagnostic points to the heading with its ID on this page.
 
 | ID | Title |
 |----|-------|
@@ -22,6 +22,7 @@ The source generator reports twelve diagnostics. All of them are errors, and the
 | [CEDAR010](#cedar010) | Policy attribute is not available |
 | [CEDAR011](#cedar011) | Policy type is not a Cedar entity or stub |
 | [CEDAR012](#cedar012) | Action is not declared |
+| [CEDAR013](#cedar013) | Base class cannot be read |
 
 In the documentation validator a generator error fails a snippet with the cause `generator`, reported on the first line of the block. Each example below that is meant to fail is a `csharp skip` fence marked with ❌.
 
@@ -184,7 +185,7 @@ public class Invoice { }
 ```
 
 ## CEDAR006
-**Cedar name is declared more than once.** Entities, records and stubs share one name space per project, and the names are fully qualified. Action names, the types that carry `[CedarActions]` and policy names are three more name spaces, and the message names the kind: "Action name", "Action container name" and "Policy name". A policy may have the name of a type or an action. Policy names are compared with ordinal comparison, so `Read` and `read` are different. The first declaration by file path and position is the original, and every later one is reported on its type identifier. The same check applies to the attributes of one type, by resolved name (`Name`, or the property name), reported on the property. Nested types use their simple name, so `A.Item` and `B.Item` collide.
+**Cedar name is declared more than once.** Entities, records and stubs share one name space per project, and the names are fully qualified. Action names, the types that carry `[CedarActions]` and policy names are three more name spaces, and the message names the kind: "Action name", "Action container name" and "Policy name". A policy may have the name of a type or an action. Policy names are compared with ordinal comparison, so `Read` and `read` are different. The first declaration by file path and position is the original, and every later one is reported on its type identifier. The same check applies to the attributes of one type, by resolved name (`Name`, or the property name), reported on the property. The attributes that the type inherits from its base classes count too: a property of the derived type that has the name of a base class attribute is reported, with the base class in the message. This happens for a property that hides another with `new`, and for a `Name` that repeats an inherited name. Nested types use their simple name, so `A.Item` and `B.Item` collide.
 
 ```csharp skip
 using Oproto.Cedar;
@@ -213,7 +214,7 @@ public class Invoice { }
 public class InvoiceTotals { }
 ```
 ## CEDAR007
-**Attribute type has no Cedar properties.** The type of a `[CedarAttribute]` property is a class or struct of this project that has no `[CedarAttribute]` property of its own, so it would map to an empty record. Reported on the property, also when the type is the element of a set or is nested in an inline record. Properties that a base class declares do not count. A type with `[CedarRecord]`, `[CedarEntity]` or `[CedarExternal]` is not reported, and neither is a property that sets `Type`.
+**Attribute type has no Cedar properties.** The type of a `[CedarAttribute]` property is a class or struct of this project that has no `[CedarAttribute]` property of its own, so it would map to an empty record. Reported on the property, also when the type is the element of a set or is nested in an inline record. Marked properties that a base class declares count, so a type whose only marked properties are inherited is not reported. A type with `[CedarRecord]`, `[CedarEntity]` or `[CedarExternal]` is not reported, and neither is a property that sets `Type`.
 
 ```csharp skip
 using Oproto.Cedar;
@@ -396,11 +397,11 @@ public static class InvoicePolicies
 ```
 
 ## CEDAR010
-**Policy attribute is not available.** A typed policy reads `p.X`, `r.X` or `c.X`, and the type does not export `X`. The message names the attribute, the type and the reason:
+**Policy attribute is not available.** A typed policy reads `p.X`, `r.X` or `c.X`, and the type does not export `X`. A type exports the marked properties that it declares and the ones that it inherits from base classes of the project. The message names the attribute, the type and the reason:
 
 - The property is not marked `[CedarAttribute]`.
-- The property is declared on a base class. Only properties declared on the type itself are exported.
-- A stub does not declare the property, or the type belongs to another assembly.
+- A stub does not declare the property. A stub is not flattened, so its base classes do not count.
+- The type, or the base class that declares the property, belongs to another assembly. The Cedar attributes of referenced assemblies are not read yet. [CEDAR013](#cedar013) is reported on the type as well.
 - The property has no Cedar type. The error on its declaration (`CEDAR002`) comes first.
 - `c.X` is read and the action scope is not `a.Equals(<an action with a Context>)`, or the type argument of `When<TContext>` is not the context of that action.
 
@@ -575,4 +576,33 @@ public static class InvoicePolicies
         action: a => a.Equals(InvoiceActions.Read),
         resource: r => r.Is<Invoice>());
 }
+```
+## CEDAR013
+**Base class cannot be read.** A `[CedarEntity]` or `[CedarRecord]` type, or a plain class used as an inline record, includes the `[CedarAttribute]` properties of its base classes. The generator cannot do that for three kinds of base class, and it reports the derived type instead of writing an incomplete shape:
+- A base class from another assembly that has marked properties, or has a base class with marked properties. The Cedar attributes of referenced assemblies are not read yet.
+- A generic base class that has marked properties, because the type arguments would have to be substituted.
+- A base class that does not resolve. The compiler reports it as well.
+A base class without marked properties is fine and silent, whatever its assembly. A stub (`[CedarExternal]`) is not flattened, so it never gets this error. Reported on the identifier of the derived type.
+```csharp skip
+using Oproto.Cedar;
+[assembly: CedarNamespace("Billing")]
+public abstract class Audited<T>
+{
+    [CedarAttribute] public string RequestId { get; set; } = "";
+    public T? Payload { get; set; }
+}
+// ❌ CEDAR013: 'Invoice' derives from 'Audited<int>', a generic base class with [CedarAttribute] properties
+[CedarEntity]
+public class Invoice : Audited<int> { }
+```
+**Fix.** Declare the shared properties in a base class of this project that is not generic. For a base class of another assembly, repeat the properties in a base class of this project, or declare them on the type.
+```csharp
+using Oproto.Cedar;
+[assembly: CedarNamespace("Billing")]
+public abstract class Audited
+{
+    [CedarAttribute] public string RequestId { get; set; } = "";
+}
+[CedarEntity]
+public class Invoice : Audited { }
 ```
