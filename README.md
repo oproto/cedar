@@ -5,17 +5,149 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Sponsor](https://img.shields.io/badge/Sponsor-❤-ea4aaa)](https://github.com/sponsors/dguisinger)
 
-Oproto.Cedar lets .NET code be the source of truth for [Cedar](https://www.cedarpolicy.com/) schema and policies, primarily for Amazon Verified Permissions. Instead of maintaining schema and policy files by hand, each repository describes in code the entities and policies it needs to reference in Verified Permissions.
+**Define your Cedar schema and policies in C#, next to the code that depends on them.** Oproto.Cedar is a source generator and merge tool that turns annotated .NET types into the [Cedar](https://www.cedarpolicy.com/) schema and policies that Amazon Verified Permissions needs, at build time.
 
-Multiple repositories, each with its own codebase, each emit partial schema fragments and policy bundles at build time through a source generator that is AOT and trimmer safe, so it works for AWS Lambda. A central merge tool picks the fragments up, merges them and validates the result in CI/CD. Oproto.Cedar exports and merges only. It does not deploy or push anything to Verified Permissions in this phase.
+## The Problem
 
-Unlike the open-api project from the same maintainers, it is not for tagging API entry points.
+Amazon Verified Permissions needs a schema (the entity types, their attributes and the actions) and a set of policies. Today those usually live somewhere else: a JSON file, the console, or infrastructure code. Nothing ties them to the C# that builds the authorization requests.
+
+- **They drift.** Rename a property or change a type in your code, and the schema and policies still describe the old shape. You find out when a request is denied, or never.
+- **Nobody owns the whole schema.** In a system of several services, one policy store holds one schema, but each service owns some of the types in it. Editing one shared file by hand puts every team in the same place and makes ownership unclear.
+- **Cedar JSON is verbose.** A hand-written schema is long, and it repeats facts your code already states.
+
+Oproto.Cedar makes the code the source of truth. Each repository declares the entities, actions and policies it uses, and the build writes the fragments. A merge tool combines the fragments of all repositories into one schema and one policy set, and checks that every reference resolves and that the result fits Verified Permissions limits.
+
+## How It Works
+
+1. **Declare** entities, actions and policies in C# with attributes. Only what you mark is exported.
+2. **Build.** A source generator emits a Cedar schema fragment, a policy manifest and a list of references to types other repositories define. An MSBuild task writes them to `bin/cedar`. The generator needs no reflection, so it works with Native AOT and AWS Lambda.
+3. **Merge.** In CI/CD, the `cedar-merge` tool reads the fragments of all repositories, combines them and validates the result. It can also run the real Cedar CLI over the merged output.
+
+Oproto.Cedar exports and merges. It does not deploy or push anything to Verified Permissions. The merged files are ready for `aws verifiedpermissions put-schema` and `create-policy`.
+
+## Quick Start
+
+Declare what this repository knows about. `Invoice` is yours. `Identity::User` belongs to another team, so you reference it with a stub, which adds no definition to your schema:
+
+```csharp
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+// Defined by another repository. Only a reference is emitted here.
+[CedarExternal("Identity::User")]
+public sealed class UserRef
+{
+    [CedarAttribute] public string Department { get; set; } = "";
+}
+
+[CedarEntity]
+public class Invoice
+{
+    [CedarAttribute] public decimal Total { get; set; }
+    [CedarAttribute] public InvoiceStatus Status { get; set; }
+    public string CustomerTaxId { get; set; } = "";   // not marked, so it is never exported
+}
+
+[CedarEnum(CedarEnumRepresentation.String)]
+public enum InvoiceStatus { Draft, Sent, Paid }
+
+[CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+}
+
+public static class InvoicePolicies
+{
+    // A typed policy. The generator turns the expression into Cedar text and checks it against your types.
+    [CedarPolicy]
+    public static Policy FinanceReadsUnpaidInvoices => Policy.Permit(
+            principal: p => p.Is<UserRef>(),
+            action: a => a.Equals(InvoiceActions.Read),
+            resource: r => r.Is<Invoice>())
+        .When((p, r) => p.Department == "finance" && r.Status != InvoiceStatus.Paid);
+}
+```
+
+The build writes this schema fragment:
+
+```json
+{
+  "Billing": {
+    "entityTypes": {
+      "Invoice": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "Status": { "type": "String" },
+            "Total": { "type": "Extension", "name": "decimal" }
+          }
+        }
+      }
+    },
+    "actions": {
+      "readInvoice": {
+        "appliesTo": {
+          "principalTypes": [ "Identity::User" ],
+          "resourceTypes": [ "Billing::Invoice" ]
+        }
+      }
+    }
+  }
+}
+```
+
+and this policy, in a manifest next to it:
+
+```cedar
+permit (
+    principal is Identity::User,
+    action == Billing::Action::"readInvoice",
+    resource is Billing::Invoice
+)
+when { principal.Department == "finance" && resource.Status != "Paid" };
+```
+
+The action also gets a constant you can use in code, so the string `"readInvoice"` lives in one place. If you rename `Status` and forget the policy, the build fails instead of the request.
+
+If you prefer to write Cedar yourself, a policy can be raw Cedar text in a `const string`. Both forms go through the same manifest.
+
+### Merge the fragments of several repositories
+
+Each repository uploads its `bin/cedar` files. A central pipeline puts them in one folder, one subfolder per repository, and merges:
+
+```bash
+cedar-merge merge --input fragments --output-dir merged --cedar-validate
+```
+
+```text
+Merge succeeded: sources 2, namespaces 2, entity types 4, common types 3, actions 3, policies 5, warnings 0.
+```
+
+The tool resolves `Identity::User` against the repository that defines it, checks that the attributes you declared match, rejects two repositories that define the same type differently (naming both), and enforces the Verified Permissions limits. On any error it writes only a report and exits non-zero. See [Merge Tool](docs/merge/README.md).
+
+## Key Features
+
+- 🧩 **Code as the source of truth**: entities, actions and policies are declared in C# and exported at build time.
+- ✍️ **Opt-in exports**: only properties you mark leave your code.
+- 🔗 **Cross-repository references**: stubs name types that another repository owns, and the merge tool checks them.
+- 🎯 **Typed policies**: write a policy as a C# expression, checked against your schema types, or as raw Cedar text.
+- ♻️ **Shared context**: base classes, including ones from a shared library, flatten into action contexts.
+- 🧪 **Validated output**: CI runs the generated schema and policies through the real Cedar CLI.
+- ⚡ **AOT compatible**: no reflection at build or run time, for AWS Lambda and Native AOT.
+- 🛡️ **Verified Permissions profile**: size and count limits are checked when you merge.
 
 ## Status
 
 **Pre-release, design in progress. Nothing is published to NuGet yet.**
 
-The schema side, actions and policies work: attributes declare Cedar entity types, actions and policies (raw Cedar text or a typed form), and a source generator emits a Cedar JSON schema fragment, a policy manifest and a file of external references at build time. The schema and the generated policies are validated with the Cedar CLI in CI. The merge library and the `cedar-merge` tool combine the fragments of several projects into one schema and one policy manifest and check them against the Verified Permissions limits (see [Merge Tool](docs/merge/README.md)). The Cedar CLI validates the merged result in CI. The other items in [Design Decisions](docs/design/README.md) are not implemented. See the [roadmap](docs/ROADMAP.md) for deferred work.
+The schema side, actions, policies and the merge tool work and are tested. The schema and policies are validated with the Cedar CLI in CI. Amazon Verified Permissions itself has not been used to check the output yet. See [Design Decisions](docs/design/README.md) for what is decided and what is proposed, and the [roadmap](docs/ROADMAP.md) for deferred work.
+
+## Related Projects
+
+- [Oproto.FluentDynamoDb](https://fluentdynamodb.dev): a type-safe, AOT-compatible fluent API for DynamoDB. Oproto.Cedar follows its documentation and validation conventions.
+- [Oproto.Lambda.OpenApi](https://lambdaopenapi.dev): generates OpenAPI specifications from Lambda functions. Oproto.Cedar has the same source-generator-plus-merge shape, but describes authorization, not API entry points.
 
 ## Projects
 
