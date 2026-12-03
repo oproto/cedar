@@ -1,0 +1,8 @@
+# Normalize line endings so generated output and the string literals that tests
+# compare it with match on every platform (Windows checkouts default to CRLF).
+* text=auto eol=lf
+
+# Binary files
+*.png binary
+*.nupkg binary
+*.snk binary
