@@ -1357,18 +1357,18 @@ public class DiagnosticTests
     }
 
     [Fact]
-    public void Cedar010_AndCedar013_Fire_ForAPropertyThatIsInheritedFromAnotherAssembly()
+    public void Cedar010_AndCedar013_Fire_ForAPropertyOfAGenericBaseClassOfAnotherAssembly()
     {
-        var library = Library("public class LibBase { [CedarAttribute] public string FromLib { get; set; } = \"\"; }");
+        var library = Library("public class LibBase<T> { [CedarAttribute] public string FromLib { get; set; } = \"\"; }");
         var run = GeneratorHarness.Run(
             PolicySource(
                 "[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: a => a.Any(), resource: r => r.Is<LibInvoice>()).When((p, r) => r.FromLib == \"x\");",
-                extraTypes: "[CedarEntity] public class LibInvoice : LibBase { }"),
+                extraTypes: "[CedarEntity] public class LibInvoice : LibBase<int> { }"),
             new[] { library });
         run.DiagnosticIds.Should().BeEquivalentTo("CEDAR010", "CEDAR013");
         var unavailable = run.Diagnostics.Single(d => d.Id == "CEDAR010");
         SpanText(run, unavailable).Should().Be("r.FromLib");
-        unavailable.GetMessage().Should().Contain("declared on 'LibBase' in another assembly").And.Contain("not read yet");
+        unavailable.GetMessage().Should().Contain("declared on 'LibBase<int>' in another assembly").And.Contain("CEDAR013");
     }
     [Fact]
     public void Cedar010_Fires_ForAnAttributeOfAPrincipalTypeOfAnotherAssembly()

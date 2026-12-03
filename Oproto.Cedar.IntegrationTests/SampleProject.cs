@@ -12,7 +12,10 @@ internal sealed record BuildResult(int ExitCode, string Output);
 internal sealed class SampleProject : IDisposable
 {
     private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(3);
-    public SampleProject(string? targetFramework = "<TargetFramework>net10.0</TargetFramework>")
+    /// <param name="targetFramework">The target framework property line.</param>
+    /// <param name="assemblyName">The assembly name. The default is the project name, Sample.</param>
+    /// <param name="extraItems">Further MSBuild items, for example a reference to the assembly of another sample project.</param>
+    public SampleProject(string? targetFramework = "<TargetFramework>net10.0</TargetFramework>", string? assemblyName = null, string extraItems = "")
     {
         Directory = Path.Combine(Path.GetTempPath(), "cedar-sample-" + Guid.NewGuid().ToString("N"));
         System.IO.Directory.CreateDirectory(Directory);
@@ -33,9 +36,11 @@ internal sealed class SampleProject : IDisposable
                 <ImplicitUsings>enable</ImplicitUsings>
                 <Nullable>enable</Nullable>
                 <RestorePackagesPath>{Path.Combine(Directory, "packages")}</RestorePackagesPath>
+                {(assemblyName is null ? string.Empty : $"<AssemblyName>{assemblyName}</AssemblyName>")}
               </PropertyGroup>
               <ItemGroup>
                 <PackageReference Include="Oproto.Cedar" Version="{PackageVersion}" />
+                {extraItems}
               </ItemGroup>
             </Project>
             """);
@@ -54,6 +59,9 @@ internal sealed class SampleProject : IDisposable
         ?? throw new InvalidOperationException($"No Oproto.Cedar.*.nupkg in '{PackageDirectory}'. Build the Oproto.Cedar project first.");
     private static string PackageVersion { get; } =
         Path.GetFileNameWithoutExtension(PackagePath).Substring("Oproto.Cedar.".Length);
+    /// <summary>The compiled assembly of a project that was built with the default configuration, <c>bin/Debug/net10.0</c>.</summary>
+    public string BuiltAssemblyPath(string assemblyName) => Path.Combine(Directory, "bin", "Debug", "net10.0", assemblyName + ".dll");
+
     public string BinCedar => Path.Combine(Directory, "bin", "cedar");
     public void WriteFile(string name, string text) => File.WriteAllText(Path.Combine(Directory, name), text);
     public void DeleteFile(string name) => File.Delete(Path.Combine(Directory, name));

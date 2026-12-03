@@ -67,7 +67,7 @@ public sealed class TenantRef
 `CedarType`: `Inferred` (default), `String`, `Long`, `Boolean`, `Decimal`, `Datetime`, `Duration`, `IpAddr`. `CedarPresence`: `Inferred` (default), `Required`, `Optional`.
 
 ## Rules
-- Properties are opt-in: only `[CedarAttribute]` instance properties are exported, the ones the type declares and the ones it inherits from base classes of the project. Static properties and indexers never are.
+- Properties are opt-in: only `[CedarAttribute]` instance properties are exported, the ones the type declares and the ones it inherits from base classes of the project or of a referenced assembly. Static properties and indexers never are.
 - The Cedar attribute name is the C# property name. `Name` overrides it.
 - The Cedar type name is the C# simple name. Entities, records and stubs share one name space per project.
 - `MemberOf` is declared on the child. It takes one parent, a `typeof(...)` of a local entity or stub, or a qualified string such as `"Identity::Tenant"`.
@@ -75,11 +75,18 @@ public sealed class TenantRef
 - A property typed as an entity or stub class is an `Entity` reference. A `[CedarRecord]` class is a common type reference. Any other class of the project is an inline `Record`. It needs at least one `[CedarAttribute]` property (`CEDAR007`), or `[CedarRecord]` for an empty record.
 - Nullable (`int?`, `string?`) means optional. `Presence` overrides it. `Type` replaces the whole inferred type.
 - Base classes are flattened for `[CedarEntity]`, `[CedarRecord]` and inline records: the marked properties of every base class up to `object` are part of the derived shape. The base needs no Cedar attribute (a plain abstract class works). An override counts once. A hiding property with the same attribute name is `CEDAR006`. Interfaces and stubs are not flattened.
-- A base class of another assembly or a generic base class that has marked properties is `CEDAR013`. A base without marked properties is fine.
+- A base class of a referenced assembly (a contracts library) is read from its metadata, like one of the project, with the `Name`, `Type` and `Presence` options. Its marked properties must be scalars, collections of scalars or enums. A property typed as a record, entity or stub of another assembly is `CEDAR013` on the derived type (reading those is deferred). A generic base class with marked properties and a base that does not resolve are `CEDAR013` too. A base without marked properties is fine.
+- A library that only declares base classes needs no `[CedarNamespace]`. A library with Cedar types needs one (`CEDAR001`). Its marked `string?` is optional only when the library is compiled with nullable reference types enabled. Only `public` and `protected` members are seen.
 - `From = typeof(Model)` checks at compile time that each marked property exists on the model with the same type (`CEDAR004`).
 - An enum needs `[CedarEnum]` (`CEDAR003`). It is read from any assembly.
 
 ## Shared base class
+A base class can also come from a referenced library. The library references `Oproto.Cedar` and needs no `[CedarNamespace]` when it declares no Cedar type. The consumer derives as usual.
+```csharp skip
+// Contracts.dll: public abstract class CallerContext { [CedarAttribute] public string RequestId { get; set; } = ""; }
+[CedarRecord]
+public class ReadContext : Contracts.CallerContext { }
+```
 
 ```csharp
 using Oproto.Cedar;
@@ -296,7 +303,7 @@ All are errors. Any error suppresses `CedarFragment` and `CedarActionNames`.
 | `CEDAR010` | A typed policy reads an attribute that the type does not export, or a context that the action scope does not provide |
 | `CEDAR011` | A type in a typed policy scope or `Entity<T>` is not a local entity or stub |
 | `CEDAR012` | The action of a typed policy is not a `[CedarAction]` field of a `[CedarActions]` type |
-| `CEDAR013` | A base class of another assembly, or a generic base class, has marked properties, or a base does not resolve |
+| `CEDAR013` | A generic base class has marked properties, a base does not resolve, or a marked property of a base class of another assembly is typed as a record, entity or stub of another assembly |
 
 ## Validate the output
 Deep-merge the fragments with `jq -s '.[0] * .[1]' a.cedarschema.json b.cedarschema.json` as a stand-in for the merge tool. Join the policy statements with `jq -r '[.policies[].statement] | join("\n\n")' x.cedarpolicies.json > policies.cedar`. Then run `cedar validate --schema merged.json --schema-format json --policies policies.cedar`. A reference to a type that no fragment defines fails with `failed to resolve type`. `tests/fixtures/cedar/validate.sh` does this for the example.

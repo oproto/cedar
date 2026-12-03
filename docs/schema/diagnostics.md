@@ -397,11 +397,12 @@ public static class InvoicePolicies
 ```
 
 ## CEDAR010
-**Policy attribute is not available.** A typed policy reads `p.X`, `r.X` or `c.X`, and the type does not export `X`. A type exports the marked properties that it declares and the ones that it inherits from base classes of the project. The message names the attribute, the type and the reason:
+**Policy attribute is not available.** A typed policy reads `p.X`, `r.X` or `c.X`, and the type does not export `X`. A type exports the marked properties that it declares and the ones that it inherits from its base classes, also base classes of referenced assemblies. The message names the attribute, the type and the reason:
 
 - The property is not marked `[CedarAttribute]`.
 - A stub does not declare the property. A stub is not flattened, so its base classes do not count.
-- The type, or the base class that declares the property, belongs to another assembly. The Cedar attributes of referenced assemblies are not read yet. [CEDAR013](#cedar013) is reported on the type as well.
+- The type itself belongs to another assembly. The Cedar attributes of types of referenced assemblies are not read, except for the properties that a base class of another assembly gives to a type of this project.
+- The property is marked in a base class of another assembly that the generator cannot read, for example a generic base class. [CEDAR013](#cedar013) is reported on the type as well.
 - The property has no Cedar type. The error on its declaration (`CEDAR002`) comes first.
 - `c.X` is read and the action scope is not `a.Equals(<an action with a Context>)`, or the type argument of `When<TContext>` is not the context of that action.
 
@@ -578,10 +579,10 @@ public static class InvoicePolicies
 }
 ```
 ## CEDAR013
-**Base class cannot be read.** A `[CedarEntity]` or `[CedarRecord]` type, or a plain class used as an inline record, includes the `[CedarAttribute]` properties of its base classes. The generator cannot do that for three kinds of base class, and it reports the derived type instead of writing an incomplete shape:
-- A base class from another assembly that has marked properties, or has a base class with marked properties. The Cedar attributes of referenced assemblies are not read yet.
+**Base class cannot be read.** A `[CedarEntity]` or `[CedarRecord]` type, or a plain class used as an inline record, includes the `[CedarAttribute]` properties of its base classes, also those of base classes of referenced assemblies. The generator cannot do that in three cases, and it reports the derived type instead of writing an incomplete shape:
 - A generic base class that has marked properties, because the type arguments would have to be substituted.
-- A base class that does not resolve. The compiler reports it as well.
+- A base class that does not resolve, for example because a library that it derives from is not referenced. The compiler reports it as well.
+- A marked property of a base class of another assembly whose type is a record, entity or stub of another assembly, or another class of another assembly that has marked properties. Reading record, entity and stub types from referenced assemblies is deferred. Scalars, collections of scalars and enums are read.
 A base class without marked properties is fine and silent, whatever its assembly. A stub (`[CedarExternal]`) is not flattened, so it never gets this error. Reported on the identifier of the derived type.
 ```csharp skip
 using Oproto.Cedar;
@@ -595,7 +596,7 @@ public abstract class Audited<T>
 [CedarEntity]
 public class Invoice : Audited<int> { }
 ```
-**Fix.** Declare the shared properties in a base class of this project that is not generic. For a base class of another assembly, repeat the properties in a base class of this project, or declare them on the type.
+**Fix.** Declare the shared properties in a base class that is not generic. For a property of a library whose type is a record, entity or stub of the library, give it an explicit `Type` in the library when a scalar is what Cedar should see, or declare that property in a base class of this project. Reference every library that a base class derives from.
 ```csharp
 using Oproto.Cedar;
 [assembly: CedarNamespace("Billing")]

@@ -154,7 +154,7 @@ internal sealed class TypeMapper
 
     /// <summary>
     /// The instance properties that carry <c>[CedarAttribute]</c>, declared on the type or inherited from a base class of this
-    /// project, up to <c>object</c>. A base class needs no Cedar attribute. An overriding property counts once, and a property
+    /// project or of a referenced assembly, up to <c>object</c>. A base class needs no Cedar attribute. An overriding property counts once, and a property
     /// that hides another (<c>new</c>) counts as a second property. The order is the base-most class first, then source order
     /// within a class. With <paramref name="flatten"/> false only the properties declared on the type itself are returned.
     /// <paramref name="problem"/> is set when a base class cannot be read: the properties found so far are still returned.
@@ -172,15 +172,6 @@ internal sealed class TypeMapper
                     problem = new BaseProblem(baseType, "the base class could not be resolved");
                     break;
                 }
-                if (!SymbolEqualityComparer.Default.Equals(baseType.ContainingAssembly, assembly))
-                {
-                    // Nothing above a base class of another assembly can be local, so the walk ends here.
-                    if (HasMarkedProperty(baseType, includeBases: true))
-                    {
-                        problem = new BaseProblem(baseType, "the base class is declared in another assembly and has [CedarAttribute] properties, and Cedar attributes of referenced assemblies are not read yet");
-                    }
-                    break;
-                }
                 if (baseType.IsGenericType && HasMarkedProperty(baseType, includeBases: false))
                 {
                     problem = new BaseProblem(baseType, "a generic base class with [CedarAttribute] properties is not supported");
@@ -192,9 +183,11 @@ internal sealed class TypeMapper
         // From the most derived class up, so that an override found first decides which member is exported.
         var seen = new HashSet<IPropertySymbol>(SymbolEqualityComparer.Default);
         var perClass = new List<List<ExportedProperty>>();
+        var typeLocation = LocationInfo.From(type.Locations.FirstOrDefault());
         foreach (var current in chain)
         {
             var found = new List<ExportedProperty>();
+            var isLocal = SymbolEqualityComparer.Default.Equals(current.ContainingAssembly, assembly);
             foreach (var member in current.GetMembers())
             {
                 if (member is not IPropertySymbol property || property.IsStatic || property.IsIndexer)
@@ -210,9 +203,14 @@ internal sealed class TypeMapper
                 {
                     continue;
                 }
-                found.Add(new ExportedProperty(property, data, LocationInfo.From(property.Locations.FirstOrDefault())));
+                // A property of a referenced assembly has no source position here, so its problems are reported on the derived type.
+                found.Add(new ExportedProperty(property, data, isLocal ? LocationInfo.From(property.Locations.FirstOrDefault()) : typeLocation));
             }
-            found.Sort((left, right) => LocationInfo.Compare(left.Location, right.Location));
+            if (isLocal)
+            {
+                // Metadata keeps the declaration order, so only a class of this project needs the sort.
+                found.Sort((left, right) => LocationInfo.Compare(left.Location, right.Location));
+            }
             perClass.Add(found);
         }
         var result = new List<ExportedProperty>();
@@ -233,6 +231,9 @@ internal sealed class TypeMapper
         }
         return current.OriginalDefinition;
     }
+
+    /// <summary>Whether a property, or the property it overrides, carries <c>[CedarAttribute]</c>.</summary>
+    public static bool IsMarked(IPropertySymbol property) => FindAttributeOnOverrides(property) is not null;
 
     // The attribute of a property, or of the property it overrides when the override carries none.
     private static AttributeData? FindAttributeOnOverrides(IPropertySymbol property)
@@ -298,7 +299,7 @@ internal sealed class TypeMapper
                 continue;
             }
 
-            var expression = MapProperty(exported);
+            var expression = MapProperty(exported, type);
             if (expression is null)
             {
                 continue;
@@ -322,10 +323,10 @@ internal sealed class TypeMapper
     public CedarTypeExpr? MapAttributeType(IPropertySymbol property)
     {
         var data = FindAttributeOnOverrides(property);
-        return data is null ? null : MapProperty(new ExportedProperty(property, data, null));
+        return data is null ? null : MapProperty(new ExportedProperty(property, data, null), null);
     }
 
-    private CedarTypeExpr? MapProperty(ExportedProperty exported)
+    private CedarTypeExpr? MapProperty(ExportedProperty exported, INamedTypeSymbol? owner)
     {
         // An explicit Type overrides the inferred type and skips the unsupported-type error.
         var overrideName = ReadNamedEnum(exported.Data, "Type");
@@ -346,6 +347,14 @@ internal sealed class TypeMapper
 
         if (outcome.Reported)
         {
+            return null;
+        }
+        if (outcome.Foreign && owner is not null && !IsLocal(exported.Symbol.ContainingType))
+        {
+            // A property that a base class of another assembly declares, whose type is a Cedar or Cedar-like type of another assembly.
+            var reason = "the property '" + exported.Symbol.Name + "' has the type '" + Display(exported.Symbol.Type)
+                + "', and reading record, entity and stub types from referenced assemblies is deferred. A base class of another assembly can share scalars, collections of them and enums";
+            _diagnostics.Add(BaseUnreadable(owner, new BaseProblem(exported.Symbol.ContainingType, reason)));
             return null;
         }
         if (outcome.MissingEnumRepresentation)
@@ -520,6 +529,11 @@ internal sealed class TypeMapper
             {
                 return MapInlineRecord(named);
             }
+
+            if (!IsLocal(named) && (named.TypeKind == TypeKind.Class || named.TypeKind == TypeKind.Struct) && HasMarkedProperty(named, includeBases: true))
+            {
+                return MapOutcome.UnsupportedForeign(type, "is a class of another assembly with [CedarAttribute] properties, and Cedar attributes of referenced assemblies are not read");
+            }
         }
 
         return MapOutcome.Unsupported(type, "is not in the type mapping table");
@@ -583,7 +597,7 @@ internal sealed class TypeMapper
 
         if (!IsLocal(type))
         {
-            return MapOutcome.Unsupported(type, "is a Cedar type of another assembly, and Cedar attributes of referenced assemblies are not read");
+            return MapOutcome.UnsupportedForeign(type, "is a Cedar type of another assembly, and Cedar attributes of referenced assemblies are not read");
         }
 
         if (entity is not null)
@@ -694,9 +708,10 @@ internal sealed class TypeMapper
     /// <summary>The result of mapping one type: a Cedar type, or the reason it has none.</summary>
     private readonly struct MapOutcome
     {
-        private MapOutcome(CedarTypeExpr? type, bool missingEnumRepresentation, bool noCedarProperties, string detail, bool reported = false)
+        private MapOutcome(CedarTypeExpr? type, bool missingEnumRepresentation, bool noCedarProperties, string detail, bool reported = false, bool foreign = false)
         {
             Reported = reported;
+            Foreign = foreign;
             Type = type;
             MissingEnumRepresentation = missingEnumRepresentation;
             NoCedarProperties = noCedarProperties;
@@ -705,6 +720,8 @@ internal sealed class TypeMapper
         public CedarTypeExpr? Type { get; }
         /// <summary>True when the problem was already added to the diagnostics, so the caller adds no further one.</summary>
         public bool Reported { get; }
+        /// <summary>True when the type is a record, entity, stub or record-like class of another assembly, which is not read yet.</summary>
+        public bool Foreign { get; }
         public bool MissingEnumRepresentation { get; }
         public bool NoCedarProperties { get; }
         /// <summary>For an unsupported type the reason, for a missing enum representation or a type without Cedar properties the type name.</summary>
@@ -712,6 +729,8 @@ internal sealed class TypeMapper
         public static MapOutcome Ok(CedarTypeExpr type) => new MapOutcome(type, false, false, string.Empty);
 
         public static MapOutcome Unsupported(ITypeSymbol type, string reason) => new MapOutcome(null, false, false, "'" + Display(type) + "' " + reason);
+
+        public static MapOutcome UnsupportedForeign(ITypeSymbol type, string reason) => new MapOutcome(null, false, false, "'" + Display(type) + "' " + reason, foreign: true);
 
         public static MapOutcome MissingEnum(ITypeSymbol type) => new MapOutcome(null, true, false, Display(type));
         public static MapOutcome AlreadyReported() => new MapOutcome(null, false, false, string.Empty, reported: true);

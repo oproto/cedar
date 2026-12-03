@@ -275,6 +275,49 @@ public class BuildTaskIntegrationTests
         }
     }
 
+    // A contracts library that shares a base class with marked properties. It has no Cedar type, so it needs no namespace.
+    private const string ContractsSource = """
+        using Oproto.Cedar;
+        namespace Contracts;
+        [CedarEnum(CedarEnumRepresentation.String)]
+        public enum Channel { Web, Api }
+        public abstract class CallerContext
+        {
+            [CedarAttribute] public string RequestId { get; set; } = "";
+            [CedarAttribute(Name = "channel")] public Channel Via { get; set; }
+            [CedarAttribute] public string? Region { get; set; }
+            [CedarAttribute] public string[] Scopes { get; set; } = [];
+        }
+        """;
+    private const string ConsumerSource = """
+        using Oproto.Cedar;
+        [assembly: CedarNamespace("Sample")]
+        [CedarRecord]
+        public class ReadContext : Contracts.CallerContext
+        {
+            [CedarAttribute] public bool MfaPresent { get; set; }
+        }
+        """;
+    [Fact]
+    public void Q_ABaseClassOfAReferencedLibraryIsFlattenedIntoTheConsumersSchema()
+    {
+        using var library = new SampleProject(assemblyName: "Contracts");
+        library.WriteFile("Source.cs", ContractsSource);
+        var libraryResult = library.Build();
+        libraryResult.ExitCode.Should().Be(0, Describe(libraryResult));
+        System.IO.Directory.Exists(library.BinCedar).Should().BeFalse();
+        var reference = $"<Reference Include=\"Contracts\"><HintPath>{library.BuiltAssemblyPath("Contracts")}</HintPath></Reference>";
+        using var consumer = new SampleProject(extraItems: reference);
+        consumer.WriteFile("Source.cs", ConsumerSource);
+        var result = consumer.Build();
+        result.ExitCode.Should().Be(0, Describe(result));
+        using var document = JsonDocument.Parse(consumer.ReadFile(Path.Combine("bin", "cedar", SchemaFile)));
+        var attributes = document.RootElement.GetProperty("Sample").GetProperty("commonTypes").GetProperty("ReadContext").GetProperty("attributes");
+        attributes.EnumerateObject().Select(property => property.Name).Should().Equal("MfaPresent", "Region", "RequestId", "Scopes", "channel");
+        attributes.GetProperty("Region").GetProperty("required").GetBoolean().Should().BeFalse();
+        attributes.GetProperty("Scopes").GetProperty("type").GetString().Should().Be("Set");
+    }
+
     private const string ExpectedPolicies = """
         {
           "namespace": "Sample",

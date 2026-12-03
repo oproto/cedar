@@ -47,6 +47,15 @@ Each entry follows this structure:
 
 <!-- Add new entries below this line, with most recent at the top -->
 
+## [2026-12-03]
+### Corrected Behavior: base classes of referenced assemblies are read
+**Affected pages:** `docs/schema/declaring-entities.md`, `docs/schema/diagnostics.md`, `docs/schema/external-references.md`, `docs/policies/actions.md`, `docs/policies/policies.md`, `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md`, `docs/design/README.md`
+- The pages said that a base class from another assembly with marked properties is `CEDAR013`, because Cedar attributes of referenced assemblies are not read. The generator now flattens the marked properties of a base class of a referenced assembly like those of a base class of the project, including the `Name`, `Type` and `Presence` options, overrides and multi-level chains. Cedar attributes on type declarations (`[CedarEntity]`, `[CedarRecord]`, `[CedarExternal]`) of other assemblies are still not read.
+- `CEDAR013` now applies to a generic base class with marked properties, a base class that does not resolve, and a marked property of a library base class whose type is a record, entity or stub of another assembly (or another class of another assembly with marked properties). Scalars, collections of scalars, nullable forms and enums are supported.
+- `CEDAR010` for a typed policy no longer rejects an attribute that a base class of a referenced assembly declares.
+### Newly documented: a shared contracts library for base classes
+**Affected pages:** `docs/schema/declaring-entities.md#base-classes-from-a-library`, `docs/policies/actions.md#sharing-context-fields-from-a-contracts-library`
+- A library that references `Oproto.Cedar` can declare a base class with `[CedarAttribute]` properties, for example a shared `CallerContext`, and several projects derive their records and entities from it. A library that declares only base classes needs no `[CedarNamespace]`. A library with Cedar types of its own needs one (`CEDAR001`). A library compiled without nullable reference types has no optional `string?`, so `Presence` or `int?` is used instead. Problems with a library property are reported on the derived type.
 ## [2026-12-02]
 ### Corrected Behavior: inherited properties are exported
 **Affected pages:** `docs/schema/declaring-entities.md`, `docs/schema/diagnostics.md`, `docs/policies/policies.md`, `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md`, `docs/design/README.md`

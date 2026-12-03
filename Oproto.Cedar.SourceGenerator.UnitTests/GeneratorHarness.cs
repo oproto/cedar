@@ -146,6 +146,22 @@ internal static class GeneratorHarness
         return run;
     }
 
+    /// <summary>
+    /// Emits a compilation to an in-memory assembly and references the image, the way a build references a library. A symbol
+    /// of that reference comes from metadata, with no source position, unlike one of <c>ToMetadataReference()</c>.
+    /// </summary>
+    public static MetadataReference EmitReference(CSharpCompilation compilation)
+    {
+        using var stream = new MemoryStream();
+        var result = compilation.Emit(stream);
+        if (!result.Success)
+        {
+            throw new InvalidOperationException("The library does not compile:\n" + string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        }
+
+        return MetadataReference.CreateFromImage(stream.ToArray());
+    }
+
     public static GeneratorDriver CreateDriver(CSharpParseOptions? parseOptions = null, bool trackSteps = false) =>
         CSharpGeneratorDriver.Create(
             generators: new[] { new CedarSourceGenerator().AsSourceGenerator() },

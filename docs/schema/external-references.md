@@ -46,7 +46,7 @@ public class Invoice
 }
 ```
 
-`typeof(...)` of a Cedar type in a referenced assembly is also CEDAR005. The generator does not read Cedar attributes of other assemblies, except `[CedarEnum]`. A stub is the way to name such a type.
+`typeof(...)` of a Cedar type in a referenced assembly is also CEDAR005. The generator does not read Cedar type attributes (`[CedarEntity]`, `[CedarRecord]`, `[CedarExternal]`) of other assemblies. It reads `[CedarEnum]`, and the `[CedarAttribute]` properties of base classes of other assemblies ([Base classes from a library](declaring-entities.md#base-classes-from-a-library)). A stub is the way to name such a type.
 
 ## A stub with a shape
 A stub can declare properties with `[CedarAttribute]`. They describe what this project relies on. The stub is still a reference, so it never conflicts with the owner, and different projects can stub different subsets of one type. The merge tool is meant to check each property against the owner's definition (name, type and presence). That tool is not implemented.
