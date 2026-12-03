@@ -138,7 +138,27 @@ public static class InvoiceActions
 }
 ```
 
-`ReadContext` has `MfaPresent` and `RequestId`. `ApproveContext` has `ApprovalTicket`, `MfaPresent` and `RequestId`. The schema writes the same text as if the properties were declared on each record. A typed policy reads an inherited attribute like any other, for example `c.MfaPresent` in `When<ReadContext>`. The rules for base classes are in [Declaring Entities](../schema/declaring-entities.md#base-classes). A base class from another assembly is not read yet ([CEDAR013](../schema/diagnostics.md#cedar013)).
+`ReadContext` has `MfaPresent` and `RequestId`. `ApproveContext` has `ApprovalTicket`, `MfaPresent` and `RequestId`. The schema writes the same text as if the properties were declared on each record. A typed policy reads an inherited attribute like any other, for example `c.MfaPresent` in `When<ReadContext>`. The rules for base classes are in [Declaring Entities](../schema/declaring-entities.md#base-classes).
+### Sharing context fields from a contracts library
+Several services can share one context base class when it lives in a library that they all reference. The library references `Oproto.Cedar`, declares the base class with `[CedarAttribute]` properties, and declares no Cedar type and no `[CedarNamespace]`: the base class adds nothing to a schema by itself. Each service derives its own `[CedarRecord]` contexts from it and declares its own namespace.
+```csharp
+using Oproto.Cedar;
+namespace Contracts;
+// The project of the contracts library. It has no Cedar type, so it needs no [CedarNamespace].
+public abstract class CallerContext
+{
+    [CedarAttribute] public string RequestId { get; set; } = "";
+    [CedarAttribute] public bool MfaPresent { get; set; }
+}
+```
+```csharp skip
+// A service project that references the Contracts library. It is a separate assembly, so this block is not compiled here.
+using Oproto.Cedar;
+[assembly: CedarNamespace("Billing")]
+[CedarRecord]
+public class ReadContext : Contracts.CallerContext { }
+```
+A typed policy reads `c.MfaPresent` in `When<ReadContext>` as for a base class of the project. The properties of a library base class must be scalars, collections of scalars or enums. A record, entity or stub type of the library is [CEDAR013](../schema/diagnostics.md#cedar013) for now. The details are in [Base classes from a library](../schema/declaring-entities.md#base-classes-from-a-library).
 ### Recipe: access token claims as shared context
 With `IsAuthorizedWithToken`, Amazon Verified Permissions maps the claims of the access token to the context of the request, and the schema must declare them. A policy reads a claim as `context.token.<claim>`. See the [Verified Permissions documentation](https://docs.aws.amazon.com/verifiedpermissions/latest/apireference/API_CreateIdentitySource.html) for how an identity source maps tokens. Oproto.Cedar ships no claim types, because the claims depend on the identity provider. Declare the ones that your policies read:
 

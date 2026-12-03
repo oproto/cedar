@@ -111,7 +111,7 @@ internal static class Descriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A typed policy can read only properties that carry [CedarAttribute] and are declared on the type that the expression reads them from or on a base class of this project. Properties of types of other assemblies and the context of an action that is not named in the scope are not available.",
+        description: "A typed policy can read only properties that carry [CedarAttribute] and are declared on the type that the expression reads them from or on one of its base classes, also a base class of a referenced assembly. A property of a type of another assembly and the context of an action that is not named in the scope are not available.",
         helpLinkUri: HelpLinkBase + "cedar010");
 
     public static readonly DiagnosticDescriptor PolicyTypeInvalid = new DiagnosticDescriptor(
@@ -140,6 +140,6 @@ internal static class Descriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "An entity or record includes the [CedarAttribute] properties of its base classes. A base class of another assembly that has such properties, a generic base class that has them, and a base class that does not resolve cannot be read, so the generator would emit an incomplete shape. Declare the shared properties in a base class of this project.",
+        description: "An entity or record includes the [CedarAttribute] properties of its base classes, also those of a referenced assembly. A generic base class that has such properties, a base class that does not resolve, and a property of a base class of another assembly whose type is a record, entity or stub of another assembly cannot be read, so the generator would emit an incomplete shape. Share only scalars, collections of them and enums from a library, or declare the shared properties in a base class of this project.",
         helpLinkUri: HelpLinkBase + "cedar013");
 }

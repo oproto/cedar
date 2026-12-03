@@ -22,7 +22,9 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 ## B
 **Base classes (shared attributes and context fields)**
 - [Declaring Entities](schema/declaring-entities.md#base-classes)
+- [Declaring Entities: base classes from a library](schema/declaring-entities.md#base-classes-from-a-library)
 - [Actions](policies/actions.md#sharing-context-fields)
+- [Actions: contracts library](policies/actions.md#sharing-context-fields-from-a-contracts-library)
 **Building from source**
 - [Getting Started](getting-started/README.md#build-from-source)
 ## C

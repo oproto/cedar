@@ -549,9 +549,9 @@ internal sealed class PolicyTranslator
             return "the stub '" + TypeMapper.ReadExternalName(external) + "' does not declare it. Add the property to the stub with [CedarAttribute]";
         }
 
-        if (!ActionAnalyzer.IsLocal(property.ContainingType, _assembly))
+        if (!ActionAnalyzer.IsLocal(property.ContainingType, _assembly) && TypeMapper.IsMarked(property))
         {
-            return "the property is declared on '" + TypeMapper.Display(property.ContainingType) + "' in another assembly, and Cedar attributes of referenced assemblies are not read yet";
+            return "the property is declared on '" + TypeMapper.Display(property.ContainingType) + "' in another assembly, and the generator cannot read the base classes of '" + TypeMapper.Display(owner) + "', see the CEDAR013 error";
         }
 
         return "the property is not marked [CedarAttribute], so it is not part of the schema";

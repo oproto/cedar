@@ -7,8 +7,9 @@ namespace Oproto.Cedar.SourceGenerator.UnitTests;
 /// </summary>
 public class InheritanceTests
 {
-    private static MetadataReference Library(string source) =>
-        GeneratorHarness.CreateCompilation("using Oproto.Cedar;\n" + source, assemblyName: "Library").ToMetadataReference();
+    // The library is emitted to an assembly image, so its symbols come from metadata, as in a build.
+    private static MetadataReference Library(string source, bool nullable = true) =>
+        GeneratorHarness.EmitReference(GeneratorHarness.CreateCompilation("using System;\nusing System.Collections.Generic;\nusing Oproto.Cedar;\n" + source, assemblyName: "Library", nullable: nullable));
     // A shared base over several levels, a base that is a record itself, an override, an inline record with a base,
     // and an entity chain. Nothing here is a stub.
     private const string Inheritance = """
@@ -261,48 +262,250 @@ public class InheritanceTests
         run.SchemaJson.Should().Contain("\"Name\"");
     }
     // ---- CEDAR013: base classes that cannot be read -----------------------------------------------------------------
+    // ---- base classes of referenced assemblies ----------------------------------------------------------------------
+
+    // Three levels in the library: scalars, a collection, nullable forms, an enum, the Name, Type and Presence options, a virtual property.
+    private const string LibraryChain = """
+        namespace Lib;
+        [CedarEnum(CedarEnumRepresentation.String)]
+        public enum Level { Low, High }
+        public abstract class Audited
+        {
+            [CedarAttribute] public string RequestId { get; set; } = "";
+            public string NotExported { get; set; } = "";
+        }
+        public abstract class Timed : Audited
+        {
+            [CedarAttribute] public DateTimeOffset At { get; set; }
+            [CedarAttribute(Name = "lvl")] public Level Severity { get; set; }
+        }
+        public abstract class Titled : Timed
+        {
+            [CedarAttribute] public virtual string Title { get; set; } = "";
+            [CedarAttribute] public string? Subtitle { get; set; }
+            [CedarAttribute] public List<long> Counts { get; set; } = new();
+            [CedarAttribute] public int? Limit { get; set; }
+            [CedarAttribute(Type = CedarType.Long)] public double Points { get; set; }
+            [CedarAttribute(Presence = CedarPresence.Optional)] public string Note { get; set; } = "";
+            [CedarAttribute] public Level[] Levels { get; set; } = Array.Empty<Level>();
+        }
+        """;
+
+    private const string LibraryConsumer = """
+        using System;
+        using Oproto.Cedar;
+        [assembly: CedarNamespace("Billing")]
+        namespace Sample;
+        public abstract class LocalMid : Lib.Timed
+        {
+            [CedarAttribute] public string Tenant { get; set; } = "";
+        }
+        [CedarRecord]
+        public class RequestContext : Lib.Titled
+        {
+            public override string Title { get; set; } = "";
+            [CedarAttribute] public bool MfaPresent { get; set; }
+        }
+        [CedarEntity]
+        public class Doc : LocalMid
+        {
+            [CedarAttribute] public string Number { get; set; } = "";
+        }
+        """;
+
+    // The same shapes written directly in the project.
+    private const string LibraryConsumerFlat = """
+        using System;
+        using System.Collections.Generic;
+        using Oproto.Cedar;
+        [assembly: CedarNamespace("Billing")]
+        namespace Sample;
+        [CedarEnum(CedarEnumRepresentation.String)]
+        public enum Level { Low, High }
+        [CedarRecord]
+        public class RequestContext
+        {
+            [CedarAttribute] public string RequestId { get; set; } = "";
+            [CedarAttribute] public DateTimeOffset At { get; set; }
+            [CedarAttribute(Name = "lvl")] public Level Severity { get; set; }
+            [CedarAttribute] public string Title { get; set; } = "";
+            [CedarAttribute] public string? Subtitle { get; set; }
+            [CedarAttribute] public List<long> Counts { get; set; } = new();
+            [CedarAttribute] public int? Limit { get; set; }
+            [CedarAttribute(Type = CedarType.Long)] public double Points { get; set; }
+            [CedarAttribute(Presence = CedarPresence.Optional)] public string Note { get; set; } = "";
+            [CedarAttribute] public Level[] Levels { get; set; } = Array.Empty<Level>();
+            [CedarAttribute] public bool MfaPresent { get; set; }
+        }
+        [CedarEntity]
+        public class Doc
+        {
+            [CedarAttribute] public string RequestId { get; set; } = "";
+            [CedarAttribute] public DateTimeOffset At { get; set; }
+            [CedarAttribute(Name = "lvl")] public Level Severity { get; set; }
+            [CedarAttribute] public string Tenant { get; set; } = "";
+            [CedarAttribute] public string Number { get; set; } = "";
+        }
+        """;
+
     [Fact]
-    public void Cedar013_Fires_ForABaseClassOfAnotherAssemblyWithMarkedProperties()
+    public void ALibraryBaseChain_ContributesItsMarkedProperties_LikeTheSameShapeDeclaredDirectly()
     {
-        var library = Library("public class LibBase { [CedarAttribute] public string FromLib { get; set; } = \"\"; }");
+        var library = Library(LibraryChain);
+        var run = GeneratorHarness.Run(GeneratorHarness.CreateCompilation(LibraryConsumer, extraReferences: new[] { library }));
+        var flat = GeneratorHarness.Run(LibraryConsumerFlat);
+        run.Diagnostics.Should().BeEmpty();
+        flat.Diagnostics.Should().BeEmpty();
+        run.CompilationErrors.Should().BeEmpty();
+        run.SchemaJson.Should().NotBeNull().And.Be(flat.SchemaJson);
+        run.ExternalsJson.Should().Be(flat.ExternalsJson);
+        run.GeneratedSource.Should().Be(flat.GeneratedSource);
+        var common = System.Text.Json.JsonDocument.Parse(run.SchemaJson!).RootElement.GetProperty("Billing").GetProperty("commonTypes");
+        var attributes = common.GetProperty("RequestContext").GetProperty("attributes");
+        attributes.EnumerateObject().Select(property => property.Name).Should().Equal(
+            "At", "Counts", "Levels", "Limit", "MfaPresent", "Note", "Points", "RequestId", "Subtitle", "Title", "lvl");
+        Sources.Compact(attributes.GetProperty("lvl")).Should().Be("{\"type\":\"String\"}");
+        Sources.Compact(attributes.GetProperty("Counts")).Should().Be("{\"type\":\"Set\",\"element\":{\"type\":\"Long\"}}");
+        Sources.Compact(attributes.GetProperty("Points")).Should().Be("{\"type\":\"Long\"}");
+        Sources.Compact(attributes.GetProperty("Limit")).Should().Be("{\"type\":\"Long\",\"required\":false}");
+        Sources.Compact(attributes.GetProperty("Subtitle")).Should().Be("{\"type\":\"String\",\"required\":false}");
+        Sources.Compact(attributes.GetProperty("Note")).Should().Be("{\"type\":\"String\",\"required\":false}");
+        run.SchemaJson.Should().NotContain("NotExported");
+    }
+
+    [Fact]
+    public void ALibraryBase_DoesNotDependOnTheOrderOfTheFiles()
+    {
+        var library = Library(LibraryChain);
+        var one = GeneratorHarness.Run(GeneratorHarness.CreateCompilation(new[] { LibraryConsumer, "// empty" }, extraReferences: new[] { library }));
+        var two = GeneratorHarness.Run(GeneratorHarness.CreateCompilation(new[] { "// empty", LibraryConsumer }, extraReferences: new[] { library }));
+        one.SchemaJson.Should().NotBeNull().And.Be(two.SchemaJson);
+    }
+
+    [Fact]
+    public void AnOverrideOfALibraryProperty_CountsOnce_AndTheMarkOfTheBaseIsEnough()
+    {
+        var library = Library("namespace Lib { public abstract class Base { [CedarAttribute(Name = \"kind\")] public virtual string Kind { get; set; } = \"\"; } }");
         var run = GeneratorHarness.Run(
-            Sources.Bare("[CedarRecord] public class Ctx : LibBase { [CedarAttribute] public string Own { get; set; } = \"\"; }"),
+            Sources.Bare("[CedarEntity] public class Doc : Lib.Base { public override string Kind { get; set; } = \"\"; }"),
+            new[] { library });
+        run.Diagnostics.Should().BeEmpty();
+        Sources.EntityAttribute(run.SchemaJson!, "T", "Doc", "kind").Should().Be("{\"type\":\"String\"}");
+    }
+
+    [Fact]
+    public void ALibraryProperty_WithTheNameOfADerivedProperty_IsCedar006_OnTheDerivedProperty()
+    {
+        var library = Library("namespace Lib { public abstract class Base { [CedarAttribute] public string RequestId { get; set; } = \"\"; [CedarAttribute(Name = \"taken\")] public string Other { get; set; } = \"\"; } }");
+        var source = Sources.Bare("""
+            [CedarEntity]
+            public class Doc : Lib.Base
+            {
+                [CedarAttribute] public new string RequestId { get; set; } = "";
+                [CedarAttribute(Name = "taken")] public string Mine { get; set; } = "";
+            }
+            """);
+        var run = GeneratorHarness.Run(source, new[] { library });
+        run.DiagnosticIds.Should().Equal("CEDAR006", "CEDAR006");
+        run.Diagnostics.Select(d => SpanText(run, d)).Should().Equal("RequestId", "Mine");
+        run.Diagnostics[0].GetMessage().Should().Contain("'RequestId'").And.Contain("'Doc'");
+        run.HasFragment.Should().BeFalse();
+    }
+
+    private static string SpanText(GeneratorRun run, Diagnostic diagnostic) =>
+        run.OutputCompilation.SyntaxTrees.Single(tree => tree.FilePath == diagnostic.Location.GetLineSpan().Path).GetText().ToString(diagnostic.Location.SourceSpan);
+
+    [Theory]
+    [InlineData("[CedarRecord] public class Remote { [CedarAttribute] public string X { get; set; } = \"\"; }")]
+    [InlineData("[CedarEntity] public class Remote { }")]
+    [InlineData("[CedarExternal(\"Identity::User\")] public class Remote { }")]
+    [InlineData("public class Remote { [CedarAttribute] public string X { get; set; } = \"\"; }")]
+    public void ALibraryProperty_WithARecordEntityOrStubTypeOfAnotherAssembly_IsCedar013_OnTheDerivedType(string remote)
+    {
+        var library = Library("namespace Lib { " + remote + "\npublic abstract class Base { [CedarAttribute] public Remote Member { get; set; } = new(); [CedarAttribute] public string Fine { get; set; } = \"\"; } }");
+        var run = GeneratorHarness.Run(
+            Sources.Bare("[CedarRecord] public class Ctx : Lib.Base { [CedarAttribute] public string Own { get; set; } = \"\"; }"),
             new[] { library });
         run.DiagnosticIds.Should().Equal("CEDAR013");
         run.Diagnostics[0].Severity.Should().Be(DiagnosticSeverity.Error);
-        run.Diagnostics[0].GetMessage().Should().Contain("'Ctx'").And.Contain("'LibBase'").And.Contain("another assembly").And.Contain("not read yet");
+        SpanText(run, run.Diagnostics[0]).Should().Be("Ctx");
+        run.Diagnostics[0].GetMessage().Should().Contain("'Ctx'").And.Contain("'Base'").And.Contain("'Member'").And.Contain("deferred")
+            .And.Contain("record, entity and stub types from referenced assemblies");
         run.HasFragment.Should().BeFalse();
     }
+
     [Fact]
-    public void Cedar013_Fires_WhenOnlyAHigherBaseClassOfAnotherAssemblyHasMarkedProperties()
+    public void ALibraryProperty_WithACollectionOfALibraryRecord_IsCedar013()
     {
-        var library = Library("public class LibTop { [CedarAttribute] public string FromLib { get; set; } = \"\"; }\npublic class LibMid : LibTop { }");
-        var run = GeneratorHarness.Run(
-            Sources.Bare("public class LocalBase : LibMid { }\n[CedarEntity] public class Doc : LocalBase { }"),
-            new[] { library });
+        var library = Library("namespace Lib { [CedarRecord] public class Remote { } public abstract class Base { [CedarAttribute] public List<Remote> Many { get; set; } = new(); } }");
+        var run = GeneratorHarness.Run(Sources.Bare("[CedarEntity] public class Doc : Lib.Base { }"), new[] { library });
         run.DiagnosticIds.Should().Equal("CEDAR013");
-        run.Diagnostics[0].GetMessage().Should().Contain("'Doc'").And.Contain("'LibMid'");
+        run.Diagnostics[0].GetMessage().Should().Contain("'Many'").And.Contain("deferred");
     }
+
     [Fact]
-    public void Cedar013_IsReportedOnTheTypeThatDerives()
+    public void ALibraryProperty_WithATypeOverride_NeedsNoMapping()
     {
-        var library = Library("public class LibBase { [CedarAttribute] public string FromLib { get; set; } = \"\"; }");
-        var source = Sources.Bare("[CedarEntity] public class Doc : LibBase { }");
-        var run = GeneratorHarness.Run(source, new[] { library });
-        var span = run.Diagnostics.Single().Location.SourceSpan;
-        run.OutputCompilation.SyntaxTrees.Single(t => t.FilePath == run.Diagnostics[0].Location.GetLineSpan().Path)
-            .GetText().ToString(span).Should().Be("Doc");
+        var library = Library("namespace Lib { [CedarRecord] public class Remote { } public abstract class Base { [CedarAttribute(Type = CedarType.String)] public Remote Member { get; set; } = new(); } }");
+        var run = GeneratorHarness.Run(Sources.Bare("[CedarEntity] public class Doc : Lib.Base { }"), new[] { library });
+        run.Diagnostics.Should().BeEmpty();
+        Sources.EntityAttribute(run.SchemaJson!, "T", "Doc", "Member").Should().Be("{\"type\":\"String\"}");
     }
+
     [Fact]
-    public void Cedar013_Fires_ForAnInlineRecordWhoseBaseClassCannotBeRead_WithoutACedar002()
+    public void ALibraryProperty_ThatIsAnotherUnmappedType_IsCedar002_OnTheDerivedType()
     {
-        var library = Library("public class LibBase { [CedarAttribute] public string FromLib { get; set; } = \"\"; }");
+        var library = Library("namespace Lib { public abstract class Base { [CedarAttribute] public double Weight { get; set; } } }");
+        var run = GeneratorHarness.Run(Sources.Bare("[CedarEntity] public class Doc : Lib.Base { }"), new[] { library });
+        run.DiagnosticIds.Should().Equal("CEDAR002");
+        SpanText(run, run.Diagnostics[0]).Should().Be("Doc");
+    }
+
+    [Fact]
+    public void ALibraryEnumWithoutCedarEnum_IsCedar003_OnTheDerivedType()
+    {
+        var library = Library("namespace Lib { public enum Mode { A } public abstract class Base { [CedarAttribute] public Mode Mode { get; set; } } }");
+        var run = GeneratorHarness.Run(Sources.Bare("[CedarEntity] public class Doc : Lib.Base { }"), new[] { library });
+        run.DiagnosticIds.Should().Equal("CEDAR003");
+        SpanText(run, run.Diagnostics[0]).Should().Be("Doc");
+    }
+
+    [Fact]
+    public void ALibraryBaseWithoutNullableAnnotations_MakesAReferenceTypeRequired_AndANullableValueTypeOptional()
+    {
+        var library = Library("namespace Lib { public abstract class Base { [CedarAttribute] public string Name { get; set; } = \"\"; [CedarAttribute] public int? Count { get; set; } } }", nullable: false);
+        var run = GeneratorHarness.Run(Sources.Bare("[CedarEntity] public class Doc : Lib.Base { }"), new[] { library });
+        run.Diagnostics.Should().BeEmpty();
+        Sources.EntityAttribute(run.SchemaJson!, "T", "Doc", "Name").Should().Be("{\"type\":\"String\"}");
+        Sources.EntityAttribute(run.SchemaJson!, "T", "Doc", "Count").Should().Be("{\"type\":\"Long\",\"required\":false}");
+    }
+
+    [Fact]
+    public void ABaseOfAReferencedAssemblyThatCannotBeResolved_IsCedar013()
+    {
+        // Lib2 derives from a class of Lib1. The project references Lib2 only, so the base of Lib2.Mid is an error type.
+        var lib1 = GeneratorHarness.CreateCompilation("using Oproto.Cedar;\nnamespace Lib1 { public class Top { [CedarAttribute] public string X { get; set; } = \"\"; } }", assemblyName: "Lib1");
+        var lib2 = GeneratorHarness.CreateCompilation(
+            "namespace Lib2 { public class Mid : Lib1.Top { } }",
+            assemblyName: "Lib2",
+            extraReferences: new[] { lib1.ToMetadataReference() });
         var run = GeneratorHarness.Run(
-            Sources.Bare("public class Money : LibBase { [CedarAttribute] public decimal Amount { get; set; } }\n[CedarEntity] public class Doc { [CedarAttribute] public Money Total { get; set; } = new(); }"),
-            new[] { library });
+            Sources.Bare("[CedarEntity] public class Doc : Lib2.Mid { }"),
+            new[] { GeneratorHarness.EmitReference(lib2) });
         run.DiagnosticIds.Should().Equal("CEDAR013");
-        run.Diagnostics[0].GetMessage().Should().Contain("'Money'");
+        run.Diagnostics[0].GetMessage().Should().Contain("'Doc'").And.Contain("could not be resolved");
     }
+
+    [Fact]
+    public void ALibraryTypeWithCedarTypesButNoNamespace_IsCedar001_AndOneWithOnlyABaseClassIsSilent()
+    {
+        var onlyBase = GeneratorHarness.Run(Sources.Bare("public abstract class CallerContext { [CedarAttribute] public string RequestId { get; set; } = \"\"; }", cedarNamespace: null));
+        onlyBase.Diagnostics.Should().BeEmpty();
+        onlyBase.HasFragment.Should().BeFalse();
+        var withRecord = GeneratorHarness.Run(Sources.Bare("public abstract class CallerContext { [CedarAttribute] public string RequestId { get; set; } = \"\"; }\n[CedarRecord] public class Ctx : CallerContext { }", cedarNamespace: null));
+        withRecord.DiagnosticIds.Should().Contain("CEDAR001");
+    }
+
     [Fact]
     public void Cedar013_DoesNotFire_ForABaseClassOfAnotherAssemblyWithoutMarkedProperties()
     {
@@ -313,6 +516,77 @@ public class InheritanceTests
         run.Diagnostics.Should().BeEmpty();
         run.CompilationErrors.Should().BeEmpty();
     }
+
+    [Fact]
+    public void Cedar013_Fires_ForAGenericBaseClassOfAnotherAssemblyWithMarkedProperties()
+    {
+        var library = Library("public class LibBase<T> { [CedarAttribute] public string FromLib { get; set; } = \"\"; }");
+        var run = GeneratorHarness.Run(Sources.Bare("[CedarEntity] public class Doc : LibBase<int> { }"), new[] { library });
+        run.DiagnosticIds.Should().Equal("CEDAR013");
+        run.Diagnostics[0].GetMessage().Should().Contain("'Doc'").And.Contain("generic base class");
+    }
+
+    [Fact]
+    public void Cedar013_IsReportedOnTheTypeThatDerives_ForAnInlineRecordToo()
+    {
+        var library = Library("public class LibBase<T> { [CedarAttribute] public string FromLib { get; set; } = \"\"; }");
+        var run = GeneratorHarness.Run(
+            Sources.Bare("public class Money : LibBase<int> { [CedarAttribute] public decimal Amount { get; set; } }\n[CedarEntity] public class Doc { [CedarAttribute] public Money Total { get; set; } = new(); }"),
+            new[] { library });
+        run.DiagnosticIds.Should().Equal("CEDAR013");
+        run.Diagnostics[0].GetMessage().Should().Contain("'Money'");
+    }
+
+    // ---- typed policies read the attributes of a library base --------------------------------------------------------
+
+    private const string LibraryContext = """
+        namespace Lib;
+        public abstract class Stamped
+        {
+            [CedarAttribute] public string Region { get; set; } = "";
+            [CedarAttribute(Name = "client_id")] public string ClientId { get; set; } = "";
+            [CedarAttribute] public HashSet<string> Scope { get; set; } = new();
+            public string Hidden { get; set; } = "";
+        }
+        """;
+
+    private static string LibraryPolicy(string conditions) => Sources.Bare("""
+        [CedarExternal("Identity::User")] public sealed class UserRef { }
+        [CedarEntity] public class Doc : Lib.Stamped { [CedarAttribute] public bool Locked { get; set; } }
+        [CedarRecord] public class Ctx : Lib.Stamped { [CedarAttribute] public bool Mfa { get; set; } }
+        [CedarActions(Principal = typeof(UserRef), Resource = typeof(Doc))]
+        public static class Acts
+        {
+            [CedarAction(Context = typeof(Ctx))] public const string Read = "read";
+        }
+        public static class Policies
+        {
+            [CedarPolicy]
+            public static Policy P => Policy.Permit(principal: p => p.Is<UserRef>(), action: a => a.Equals(Acts.Read), resource: r => r.Is<Doc>())
+        """ + conditions + ";\n}\n");
+
+    [Fact]
+    public void TypedPolicies_TranslateAttributesInheritedFromALibrary()
+    {
+        var run = GeneratorHarness.Run(
+            LibraryPolicy(".When<Ctx>((p, r, c) => r.Region == \"eu\" && c.Scope.Contains(\"read\") && c.ClientId == \"app\" && c.Mfa && !r.Locked)"),
+            new[] { Library(LibraryContext) });
+        run.Diagnostics.Should().BeEmpty();
+        run.CompilationErrors.Should().BeEmpty();
+        run.PoliciesJson.Should().Contain("resource.Region == \\\"eu\\\"")
+            .And.Contain("context.Scope.contains(\\\"read\\\")")
+            .And.Contain("context.client_id == \\\"app\\\"")
+            .And.Contain("context.Mfa");
+    }
+
+    [Fact]
+    public void TypedPolicies_RejectAnUnmarkedPropertyOfALibraryBase()
+    {
+        var run = GeneratorHarness.Run(LibraryPolicy(".When((p, r) => r.Hidden == \"x\")"), new[] { Library(LibraryContext) });
+        run.DiagnosticIds.Should().Equal("CEDAR010");
+        run.Diagnostics[0].GetMessage().Should().Contain("'Hidden'").And.Contain("not marked [CedarAttribute]");
+    }
+
     [Fact]
     public void Cedar013_Fires_ForAGenericBaseClassWithMarkedProperties()
     {
@@ -572,6 +846,52 @@ public class InheritanceTests
         foreach (var step in new[] { TrackingNames.Entities, TrackingNames.Fragment })
         {
             result.TrackedSteps[step].SelectMany(s => s.Outputs).Select(o => o.Reason).Should().OnlyContain(reason => Reused.Contains(reason), step);
+        }
+    }
+
+    // ---- incrementality: a changed referenced assembly -------------------------------------------------------------------
+
+    private const string LibraryV1 = "namespace Lib { public abstract class Base { [CedarAttribute] public string Shared { get; set; } = \"\"; } }";
+    private const string LibraryV2 = "namespace Lib { public abstract class Base { [CedarAttribute] public string Shared { get; set; } = \"\"; [CedarAttribute] public long Added { get; set; } } }";
+    private const string LibraryUser = "using Oproto.Cedar;\n[assembly: CedarNamespace(\"T\")]\n"
+        + "[CedarRecord] public class Ctx : Lib.Base { [CedarAttribute] public bool Mfa { get; set; } }\n"
+        + "[CedarEntity] public class Doc : Lib.Base { }\n"
+        + "[CedarActions(Resource = typeof(Doc))] public static class Acts { [CedarAction(Context = typeof(Ctx))] public const string Read = \"read\"; }\n"
+        + "public static class Policies { [CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: a => a.Equals(Acts.Read), resource: r => r.Is<Doc>()).When<Ctx>((p, r, c) => c.Shared == \"x\"); }\n";
+
+    private static (GeneratorRunResult Second, GeneratorRunResult First) RunWithSwappedLibrary(string before, string after)
+    {
+        var referenceBefore = Library(before);
+        var referenceAfter = Library(after);
+        var first = GeneratorHarness.CreateCompilation(LibraryUser, extraReferences: new[] { referenceBefore });
+        var second = first.ReplaceReference(referenceBefore, referenceAfter);
+        var driver = GeneratorHarness.CreateDriver(trackSteps: true);
+        driver = driver.RunGenerators(first);
+        var firstResult = driver.GetRunResult().Results[0];
+        driver = driver.RunGenerators(second);
+        return (driver.GetRunResult().Results[0], firstResult);
+    }
+
+    [Fact]
+    public void SwappingTheReferencedAssemblyForOneWithAnAddedProperty_RegeneratesTheOutput()
+    {
+        var (second, first) = RunWithSwappedLibrary(LibraryV1, LibraryV2);
+        Fragment(first).Should().NotContain("Added");
+        Fragment(second).Should().Contain("Added");
+        foreach (var step in new[] { TrackingNames.Records, TrackingNames.Entities, TrackingNames.Fragment })
+        {
+            second.TrackedSteps[step].SelectMany(s => s.Outputs).Select(o => o.Reason).Should().Contain(IncrementalStepRunReason.Modified, step);
+        }
+    }
+
+    [Fact]
+    public void SwappingTheReferencedAssemblyForAnIdenticalOne_LeavesTheOutputReused()
+    {
+        var (second, first) = RunWithSwappedLibrary(LibraryV1, LibraryV1 + "\n");
+        Fragment(second).Should().Be(Fragment(first));
+        foreach (var step in new[] { TrackingNames.Records, TrackingNames.Entities, TrackingNames.Fragment })
+        {
+            second.TrackedSteps[step].SelectMany(s => s.Outputs).Select(o => o.Reason).Should().OnlyContain(reason => Reused.Contains(reason), step);
         }
     }
 }
