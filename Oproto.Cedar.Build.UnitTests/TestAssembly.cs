@@ -50,11 +50,12 @@ internal static class TestAssembly
         return path;
     }
     /// <summary>The source of a <c>CedarFragment</c> class like the one the generator emits.</summary>
-    public static string FragmentSource(string? @namespace, string? schemaJson, string? externalsJson) =>
+    public static string FragmentSource(string? @namespace, string? schemaJson, string? externalsJson, string? policiesJson = null) =>
         "namespace Oproto.Cedar.Generated { internal static class CedarFragment {"
         + Member("Namespace", @namespace)
         + Member("SchemaJson", schemaJson)
         + Member("ExternalsJson", externalsJson)
+        + Member("PoliciesJson", policiesJson)
         + " } }";
     private static string Member(string name, string? value) =>
         value is null ? string.Empty : $" public const string {name} = {SymbolDisplay.FormatLiteral(value, quote: true)};";

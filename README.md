@@ -15,7 +15,7 @@ Unlike the open-api project from the same maintainers, it is not for tagging API
 
 **Pre-release, design in progress. Nothing is published to NuGet yet.**
 
-The schema side works: attributes declare Cedar entity types, and a source generator emits a Cedar JSON schema fragment and a file of external references at build time. The fragment is validated with the Cedar CLI in CI. Actions, policies, the merge tool and the other items in [Design Decisions](docs/design/README.md) are not implemented. See the [roadmap](docs/ROADMAP.md) for deferred work.
+The schema side, actions and policies work: attributes declare Cedar entity types, actions and policies (raw Cedar text or a typed form), and a source generator emits a Cedar JSON schema fragment, a policy manifest and a file of external references at build time. The schema and the generated policies are validated with the Cedar CLI in CI. The merge tool and the other items in [Design Decisions](docs/design/README.md) are not implemented. See the [roadmap](docs/ROADMAP.md) for deferred work.
 
 ## Projects
 
@@ -23,9 +23,9 @@ The projects marked "Placeholder." have no design yet.
 
 | Project | Packaged | Description |
 |---------|----------|-------------|
-| `Oproto.Cedar` | Yes | Core library with the attributes that declare Cedar schema (`CedarNamespace`, `CedarEntity`, `CedarAttribute`, `CedarEnum`, `CedarRecord`, `CedarExternal`). |
-| `Oproto.Cedar.SourceGenerator` | Inside `Oproto.Cedar` | Roslyn incremental source generator that emits the Cedar schema fragment and the external references at build time, and reports `CEDAR001` to `CEDAR007`. |
-| `Oproto.Cedar.Build` | Inside `Oproto.Cedar` | MSBuild task that writes `<AssemblyName>.cedarschema.json` and `<AssemblyName>.cedarexternals.json` to `bin/cedar` after every build. |
+| `Oproto.Cedar` | Yes | Core library with the attributes that declare Cedar schema, actions and policies (`CedarNamespace`, `CedarEntity`, `CedarAttribute`, `CedarEnum`, `CedarRecord`, `CedarExternal`, `CedarActions`, `CedarAction`, `CedarPolicy`) and the `Policy` builder for typed policies. |
+| `Oproto.Cedar.SourceGenerator` | Inside `Oproto.Cedar` | Roslyn incremental source generator that emits the Cedar schema fragment, the external references, the action constants and the policy manifest at build time, and reports `CEDAR001` to `CEDAR012`. |
+| `Oproto.Cedar.Build` | Inside `Oproto.Cedar` | MSBuild task that writes `<AssemblyName>.cedarschema.json`, `<AssemblyName>.cedarexternals.json` and, when the project has policies, `<AssemblyName>.cedarpolicies.json` to `bin/cedar` after every build. |
 | `Oproto.Cedar.Merge` | Yes | Library for merging fragments from several repositories. Placeholder. |
 | `Oproto.Cedar.Merge.Tool` | Yes | Command-line tool around the merge library. Placeholder. |
 | `Oproto.Cedar.Merge.Cdk` | Yes | AWS CDK construct for running the merge in AWS. Placeholder. |
@@ -57,6 +57,7 @@ See [Getting Started](docs/getting-started/README.md) for details.
 - [Documentation hub](docs/README.md)
 - [Getting Started](docs/getting-started/README.md): status, a first schema declaration, building from source and running the tests
 - [Cedar Schema](docs/schema/README.md): declaring entities, type mapping, external references and diagnostics
+- [Actions and Policies](docs/policies/README.md): declaring actions, raw and typed policies, templates and the policy manifest
 - [Design Decisions](docs/design/README.md): what is decided, implemented and proposed
 - [Roadmap](docs/ROADMAP.md): ideas and deferred work
 - [Index](docs/INDEX.md)

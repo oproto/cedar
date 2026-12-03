@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 using Oproto.Cedar.SourceGenerator.Analysis;
@@ -9,9 +10,9 @@ using Oproto.Cedar.SourceGenerator.Model;
 namespace Oproto.Cedar.SourceGenerator;
 
 /// <summary>
-/// Turns the Cedar attributes of a project into a Cedar JSON schema fragment and a file of external references.
-/// A generator cannot write files, so both documents are exposed as constants of the generated class
-/// <c>Oproto.Cedar.Generated.CedarFragment</c>. Build or CI code writes them to disk.
+/// Turns the Cedar attributes of a project into a Cedar JSON schema fragment, a file of external references and, when the
+/// project declares policies, a policy manifest. A generator cannot write files, so the documents are exposed as constants of
+/// the generated class <c>Oproto.Cedar.Generated.CedarFragment</c>. Build or CI code writes them to disk.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class CedarSourceGenerator : IIncrementalGenerator
@@ -23,9 +24,11 @@ public sealed class CedarSourceGenerator : IIncrementalGenerator
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var entities = Declarations(context, EntityAttribute, TypeAnalyzer.AnalyzeEntity, TrackingNames.Entities);
-        var records = Declarations(context, RecordAttribute, TypeAnalyzer.AnalyzeRecord, TrackingNames.Records);
-        var externals = Declarations(context, ExternalAttribute, TypeAnalyzer.AnalyzeExternal, TrackingNames.Externals);
+        var entities = Declarations(context, EntityAttribute, IsTypeDeclaration, TypeAnalyzer.AnalyzeEntity, TrackingNames.Entities);
+        var records = Declarations(context, RecordAttribute, IsTypeDeclaration, TypeAnalyzer.AnalyzeRecord, TrackingNames.Records);
+        var externals = Declarations(context, ExternalAttribute, IsTypeDeclaration, TypeAnalyzer.AnalyzeExternal, TrackingNames.Externals);
+        var actions = Declarations(context, CedarNames.ActionsAttributeMetadataName, IsActionContainerDeclaration, ActionAnalyzer.Analyze, TrackingNames.Actions);
+        var policies = Declarations(context, CedarNames.PolicyAttributeMetadataName, PolicyAnalyzer.IsPolicyDeclaration, PolicyAnalyzer.Analyze, TrackingNames.Policies);
 
         // The namespace is an assembly attribute, so it comes from the compilation. Selecting a value-equatable
         // result keeps the steps after it cached while the namespace itself does not change.
@@ -36,8 +39,15 @@ public sealed class CedarSourceGenerator : IIncrementalGenerator
         var fragment = entities
             .Combine(records)
             .Combine(externals)
+            .Combine(actions)
+            .Combine(policies)
             .Combine(namespaceInfo)
-            .Select(static (input, _) => FragmentBuilder.Build(input.Left.Left.Left, input.Left.Left.Right, input.Left.Right, input.Right))
+            .Select(static (input, _) =>
+            {
+                // Each Combine nests the earlier result as its left side.
+                var (((((entityModels, recordModels), externalModels), actionModels), policyModels), ns) = input;
+                return FragmentBuilder.Build(entityModels, recordModels, externalModels, actionModels, policyModels, ns);
+            })
             .WithTrackingName(TrackingNames.Fragment);
 
         context.RegisterSourceOutput(fragment, static (productionContext, result) =>
@@ -55,19 +65,29 @@ public sealed class CedarSourceGenerator : IIncrementalGenerator
 
             productionContext.AddSource(
                 "CedarFragment.g.cs",
-                SourceText.From(RenderSource(result.Namespace, result.SchemaJson, result.ExternalsJson), Encoding.UTF8));
+                SourceText.From(RenderSource(result.Namespace, result.SchemaJson, result.ExternalsJson, result.PoliciesJson), Encoding.UTF8));
+            if (!result.Actions.IsEmpty)
+            {
+                productionContext.AddSource(CedarNames.ActionNamesFile, SourceText.From(RenderActionNames(result.Actions), Encoding.UTF8));
+            }
         });
     }
 
-    private static IncrementalValueProvider<EquatableArray<CedarTypeModel>> Declarations(
+    private static bool IsTypeDeclaration(SyntaxNode node, CancellationToken cancellationToken) => node is TypeDeclarationSyntax;
+    // [CedarActions] can also be put on an enum.
+    private static bool IsActionContainerDeclaration(SyntaxNode node, CancellationToken cancellationToken) =>
+        node is TypeDeclarationSyntax or EnumDeclarationSyntax;
+    private static IncrementalValueProvider<EquatableArray<TModel>> Declarations<TModel>(
         IncrementalGeneratorInitializationContext context,
         string attributeName,
-        Func<GeneratorAttributeSyntaxContext, CancellationToken, CedarTypeModel?> analyze,
-        string trackingName) =>
+        Func<SyntaxNode, CancellationToken, bool> predicate,
+        Func<GeneratorAttributeSyntaxContext, CancellationToken, TModel?> analyze,
+        string trackingName)
+        where TModel : class =>
         context.SyntaxProvider
             .ForAttributeWithMetadataName(
                 attributeName,
-                static (node, _) => node is TypeDeclarationSyntax,
+                predicate,
                 analyze)
             .Where(static model => model is not null)
             .Select(static (model, _) => model!)
@@ -76,7 +96,8 @@ public sealed class CedarSourceGenerator : IIncrementalGenerator
             .Select(static (models, _) => models.ToEquatableArray());
 
     // The strings are C# verbatim literals, not raw string literals, so the generated code compiles for any consumer LangVersion.
-    private static string RenderSource(string ns, string schemaJson, string externalsJson)
+    // PoliciesJson is written only when the project has a policy, so a project without one has the same output as before.
+    private static string RenderSource(string ns, string schemaJson, string externalsJson, string? policiesJson)
     {
         var source = new StringBuilder();
         source.Append("// <auto-generated/>\n");
@@ -91,10 +112,50 @@ public sealed class CedarSourceGenerator : IIncrementalGenerator
         source.Append("        public const string SchemaJson = ").Append(Literal(schemaJson)).Append(";\n");
         source.Append("        /// <summary>The types this project refers to and another project defines. Only the merge tool reads it.</summary>\n");
         source.Append("        public const string ExternalsJson = ").Append(Literal(externalsJson)).Append(";\n");
+        if (policiesJson is not null)
+        {
+            source.Append("        /// <summary>The policies of this project: the name, kind and Cedar text of each. Only the build task reads it.</summary>\n");
+            source.Append("        public const string ").Append(CedarNames.PoliciesJsonConstant).Append(" = ").Append(Literal(policiesJson)).Append(";\n");
+        }
         source.Append("    }\n");
         source.Append("}\n");
         return source.ToString();
     }
 
+    // One nested class per [CedarActions] type, one constant per action. Both declaration styles end up here, so code can
+    // refer to an action by the same kind of name whatever the style is.
+    private static string RenderActionNames(EquatableArray<ActionModel> actions)
+    {
+        var source = new StringBuilder();
+        source.Append("// <auto-generated/>\n");
+        source.Append("namespace ").Append(CedarNames.GeneratedNamespace).Append('\n');
+        source.Append("{\n");
+        source.Append("    /// <summary>The Cedar action names of this project, one nested class per type marked with [CedarActions]. Generated by Oproto.Cedar.</summary>\n");
+        source.Append("    internal static class ").Append(CedarNames.ActionNamesClass).Append('\n');
+        source.Append("    {\n");
+        var first = true;
+        foreach (var container in actions.GroupBy(action => action.DeclaringType).OrderBy(group => group.Key, StringComparer.Ordinal))
+        {
+            if (!first)
+            {
+                source.Append('\n');
+            }
+            first = false;
+            source.Append("        /// <summary>The actions of <c>").Append(container.Key).Append("</c>.</summary>\n");
+            source.Append("        internal static class ").Append(Identifier(container.Key)).Append('\n');
+            source.Append("        {\n");
+            foreach (var action in container.OrderBy(action => action.MemberName, StringComparer.Ordinal))
+            {
+                source.Append("            /// <summary>The Cedar name of the action <c>").Append(action.MemberName).Append("</c>.</summary>\n");
+                source.Append("            public const string ").Append(Identifier(action.MemberName)).Append(" = ").Append(Literal(action.Name)).Append(";\n");
+            }
+            source.Append("        }\n");
+        }
+        source.Append("    }\n");
+        source.Append("}\n");
+        return source.ToString();
+    }
+    private static string Identifier(string name) =>
+        SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? "@" + name : name;
     private static string Literal(string value) => "@\"" + value.Replace("\"", "\"\"") + "\"";
 }

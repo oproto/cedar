@@ -1,6 +1,7 @@
 <Project>
     <!--
-        Writes <AssemblyName>.cedarschema.json and <AssemblyName>.cedarexternals.json after the project compiles.
+        Writes <AssemblyName>.cedarschema.json, <AssemblyName>.cedarexternals.json and, when the project has
+        policies, <AssemblyName>.cedarpolicies.json after the project compiles.
         The files hold the Oproto.Cedar.Generated.CedarFragment constants that the source generator emitted.
 
         Properties:
@@ -29,7 +30,7 @@
             BeforeTargets="CoreCompile"
             DependsOnTargets="_CedarResolveFragmentDirectory"
             Condition="'$(GenerateCedarFragment)' != 'false' and '$(DesignTimeBuild)' != 'true'">
-        <Delete Files="$(_CedarFragmentDirectory)$(AssemblyName).cedarschema.json;$(_CedarFragmentDirectory)$(AssemblyName).cedarexternals.json" />
+        <Delete Files="$(_CedarFragmentDirectory)$(AssemblyName).cedarschema.json;$(_CedarFragmentDirectory)$(AssemblyName).cedarexternals.json;$(_CedarFragmentDirectory)$(AssemblyName).cedarpolicies.json" />
     </Target>
     <Target Name="CedarWriteFragment"
             AfterTargets="CoreCompile"

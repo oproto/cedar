@@ -12,7 +12,7 @@ Oproto.Cedar lets .NET code be the source of truth for Cedar schema and policies
 
 ## Status
 
-Pre-release, design in progress. Nothing is published to NuGet. The schema side is implemented: attributes and a source generator that emits a Cedar JSON schema fragment and a file of external references. Actions, policies and the merge tool are not.
+Pre-release, design in progress. Nothing is published to NuGet. The schema side, actions and policies are implemented: attributes and builder types declare them, and a source generator emits a Cedar JSON schema fragment, a file of external references and a policy manifest. Actions are written into the schema, and policies are raw Cedar text or a typed form that the generator translates. The merge tool is not implemented.
 
 ## Target Users
 

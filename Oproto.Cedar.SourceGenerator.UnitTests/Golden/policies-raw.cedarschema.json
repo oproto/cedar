@@ -1,0 +1,17 @@
+{
+  "Billing": {
+    "entityTypes": {
+      "Invoice": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "Number": {
+              "type": "String"
+            }
+          }
+        }
+      }
+    },
+    "actions": {}
+  }
+}

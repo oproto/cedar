@@ -29,14 +29,14 @@ All workflows use .NET 10 (`10.0.x`). Builds use `/maxcpucount:1`, because the p
 
 ## Cedar Validation
 
-The `cedar-validation` job in `test.yml` builds the Cedar CLI and validates the schema that the source generator emits for `examples/Oproto.Cedar.Examples`.
+The `cedar-validation` job in `test.yml` builds the Cedar CLI and validates the schema and the policies that the source generator emits for `examples/Oproto.Cedar.Examples`.
 
 1. `cargo install cedar-policy-cli --version "=$CEDAR_CLI_VERSION" --locked` builds the CLI. `CEDAR_CLI_VERSION` is set in the job's `env`.
 2. `actions/cache` keeps `~/.cargo/bin/cedar` under the key `cedar-cli-<os>-<version>`, so the build only runs on a cache miss.
 3. `actions/setup-dotnet` installs the .NET SDK, because the script builds the example.
-4. `bash tests/fixtures/cedar/validate.sh` builds the example, reads the schema fragment and the externals file that the build task wrote to `examples/Oproto.Cedar.Examples/bin/cedar`, merges the fragment with the hand-written `identity.cedarschema.json` and `billing-actions.cedarschema.json` (`jq` stands in for the merge tool) and runs `cedar validate` against `policies.cedar`. It must exit 0. Two negative checks must fail as expected: the generated schema without the identity schema (exit code 1, names `Identity::Tenant`) and `policies-invalid.cedar` (exit code 3).
+4. `bash tests/fixtures/cedar/validate.sh` builds the example, reads the schema, the externals file and the policy manifest that the build task wrote to `examples/Oproto.Cedar.Examples/bin/cedar`, merges the schema with the hand-written `identity.cedarschema.json` (`jq` stands in for the merge tool), extracts the policy statements and runs `cedar validate` on them. It must exit 0. Three negative checks must fail as expected: the generated schema without the identity schema (exit code 1, names `Identity::Tenant`), `policies-invalid.cedar` (exit code 3) and a merged schema without the actions (exit code 3, names `readInvoice`).
 
-The identity schema, the action and the policies are hand-written because the generator emits neither actions nor policies.
+The identity schema is hand-written because it belongs to the owner of the `Identity` types. The actions and the policies are generated.
 
 To bump the CLI, change `CEDAR_CLI_VERSION`, run the command above locally with the same version, and update the pin listed in [PLACEHOLDERS.md](../PLACEHOLDERS.md) if it changes.
 

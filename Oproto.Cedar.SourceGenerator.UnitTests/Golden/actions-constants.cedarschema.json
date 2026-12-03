@@ -1,0 +1,67 @@
+{
+  "Billing": {
+    "commonTypes": {
+      "ApprovalContext": {
+        "type": "Record",
+        "attributes": {
+          "Reason": {
+            "type": "String"
+          }
+        }
+      }
+    },
+    "entityTypes": {
+      "Invoice": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "Number": {
+              "type": "String"
+            }
+          }
+        }
+      },
+      "Report": {
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      }
+    },
+    "actions": {
+      "approveInvoice": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Invoice"
+          ],
+          "context": {
+            "type": "Billing::ApprovalContext"
+          }
+        }
+      },
+      "exportInvoices": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Report"
+          ]
+        }
+      },
+      "readInvoice": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Invoice"
+          ]
+        }
+      }
+    }
+  }
+}

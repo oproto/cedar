@@ -1,0 +1,26 @@
+{
+  "namespace": "Billing",
+  "policies": [
+    {
+      "name": "FinanceCanReadInvoices",
+      "kind": "static",
+      "statement": "permit (\n    principal in Identity::Group::\"finance\",\n    action == Billing::Action::\"readInvoice\",\n    resource is Billing::Invoice\n);"
+    },
+    {
+      "name": "QuotedText",
+      "kind": "static",
+      "statement": "forbid (principal, action, resource)\nwhen { resource.Number == \"a\\\\b\" };"
+    },
+    {
+      "name": "WindowsLineEndings",
+      "kind": "static",
+      "statement": "permit (principal, action, resource)\nwhen { true };\n"
+    },
+    {
+      "name": "invoice-delegation",
+      "kind": "template",
+      "description": "A template: the principal and the resource are linked later.",
+      "statement": "permit (\n    principal == ?principal,\n    action == Billing::Action::\"readInvoice\",\n    resource == ?resource\n);"
+    }
+  ]
+}

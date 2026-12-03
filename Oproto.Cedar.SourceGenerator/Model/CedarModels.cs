@@ -112,17 +112,55 @@ internal sealed record CedarTypeModel(
     EquatableArray<AttributeModel> Attributes,
     EquatableArray<DiagnosticInfo> Diagnostics);
 
+/// <summary>
+/// One Cedar action. <c>Name</c> is the Cedar action name, <c>DeclaringType</c> the C# simple name of its container and
+/// <c>MemberName</c> the name of the field or enum member that declares it. A missing principal or resource is null.
+/// </summary>
+internal sealed record ActionModel(
+    string Name,
+    string DeclaringType,
+    string MemberName,
+    EntityRefExpr? Principal,
+    EntityRefExpr? Resource,
+    CommonRefExpr? Context,
+    LocationInfo? Location);
+
+/// <summary>A type that carries <c>[CedarActions]</c>, with the actions it declares and the problems found in them.</summary>
+internal sealed record ActionContainerModel(
+    string TypeKey,
+    string Name,
+    LocationInfo? Location,
+    EquatableArray<ActionModel> Actions,
+    EquatableArray<DiagnosticInfo> Diagnostics);
+
+/// <summary>
+/// One policy. <c>Name</c> is the policy name (the <c>Name</c> of the attribute, else the member name). <c>Statement</c> is the
+/// Cedar text, and is null when the policy has a problem, which <c>Diagnostics</c> then lists. <c>IsTemplate</c> is true for a
+/// raw policy that contains <c>?principal</c> or <c>?resource</c>.
+/// </summary>
+internal sealed record PolicyModel(
+    string Name,
+    bool IsTemplate,
+    string? Statement,
+    string? Description,
+    LocationInfo? Location,
+    EquatableArray<DiagnosticInfo> Diagnostics);
+
 /// <summary>The value of the assembly's <c>CedarNamespace</c> attribute. <c>Name</c> is null when it is missing.</summary>
 internal sealed record NamespaceInfo(string? Name);
 
 /// <summary>
 /// What the generator produces. <c>SchemaJson</c> is null when nothing is emitted: no Cedar type is declared, or an error was found.
+/// <c>Actions</c> are the actions of the schema without source positions, empty when there are none or an error was found.
+/// <c>PoliciesJson</c> is the policy manifest, and is null when the project has no policy or an error was found.
 /// </summary>
 internal sealed record FragmentResult(
     EquatableArray<DiagnosticInfo> Diagnostics,
     string? Namespace,
     string? SchemaJson,
-    string? ExternalsJson)
+    string? ExternalsJson,
+    EquatableArray<ActionModel> Actions,
+    string? PoliciesJson)
 {
-    public static readonly FragmentResult Empty = new FragmentResult(default, null, null, null);
+    public static readonly FragmentResult Empty = new FragmentResult(default, null, null, null, default, null);
 }

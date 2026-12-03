@@ -4,15 +4,18 @@ namespace Oproto.Cedar.Build;
 /// <summary>The const strings of <c>Oproto.Cedar.Generated.CedarFragment</c>.</summary>
 internal sealed class CedarFragmentData
 {
-    public CedarFragmentData(string? @namespace, string? schemaJson, string? externalsJson)
+    public CedarFragmentData(string? @namespace, string? schemaJson, string? externalsJson, string? policiesJson)
     {
         Namespace = @namespace;
         SchemaJson = schemaJson;
         ExternalsJson = externalsJson;
+        PoliciesJson = policiesJson;
     }
     public string? Namespace { get; }
     public string? SchemaJson { get; }
     public string? ExternalsJson { get; }
+    /// <summary>The policy manifest, or null when the project has no policies (the const is absent).</summary>
+    public string? PoliciesJson { get; }
 }
 /// <summary>What the reader found in a compiled assembly.</summary>
 internal sealed class CedarFragmentReadResult
@@ -24,7 +27,7 @@ internal sealed class CedarFragmentReadResult
     }
     /// <summary>The generated fragment, or null when the assembly has no <c>CedarFragment</c> type.</summary>
     public CedarFragmentData? Fragment { get; }
-    /// <summary>True when a type of the assembly carries a Cedar entity, record or external attribute.</summary>
+    /// <summary>True when a type of the assembly carries a Cedar entity, record, external, actions or policy attribute.</summary>
     public bool HasCedarTypes { get; }
 }
 /// <summary>
@@ -41,6 +44,8 @@ internal static class CedarFragmentReader
         "CedarEntityAttribute",
         "CedarRecordAttribute",
         "CedarExternalAttribute",
+        "CedarActionsAttribute",
+        "CedarPolicyAttribute",
     };
     /// <exception cref="BadImageFormatException">The file is not a managed assembly.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
@@ -65,7 +70,7 @@ internal static class CedarFragmentReader
             {
                 continue;
             }
-            string? ns = null, schema = null, externals = null;
+            string? ns = null, schema = null, externals = null, policies = null;
             foreach (var fieldHandle in type.GetFields())
             {
                 var field = reader.GetFieldDefinition(fieldHandle);
@@ -74,8 +79,9 @@ internal static class CedarFragmentReader
                 if (name == "Namespace") ns = value;
                 else if (name == "SchemaJson") schema = value;
                 else if (name == "ExternalsJson") externals = value;
+                else if (name == "PoliciesJson") policies = value;
             }
-            return new CedarFragmentData(ns, schema, externals);
+            return new CedarFragmentData(ns, schema, externals, policies);
         }
         return null;
     }

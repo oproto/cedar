@@ -199,6 +199,17 @@ internal sealed class TypeMapper
         return new EquatableArray<AttributeModel>(attributes.ToArray());
     }
 
+    /// <summary>
+    /// The Cedar type of a property that carries <c>[CedarAttribute]</c>, exactly as the schema writes it (a <c>Type</c> override
+    /// included), or null when the property has no such attribute or no Cedar type. The problems found are added to the
+    /// diagnostics list given to the constructor, so a caller that only reads the type passes a scratch list.
+    /// </summary>
+    public CedarTypeExpr? MapAttributeType(IPropertySymbol property)
+    {
+        var data = FindAttribute(property, CedarAttributeName);
+        return data is null ? null : MapProperty(new ExportedProperty(property, data, null));
+    }
+
     private CedarTypeExpr? MapProperty(ExportedProperty exported)
     {
         // An explicit Type overrides the inferred type and skips the unsupported-type error.
@@ -415,22 +426,29 @@ internal sealed class TypeMapper
 
     private static MapOutcome MapEnum(ITypeSymbol type)
     {
+        var representation = EnumRepresentation(type);
+        if (representation is not null)
+        {
+            return MapOutcome.Ok(new PrimitiveTypeExpr(representation));
+        }
+
+        return MapOutcome.MissingEnum(type);
+    }
+
+    /// <summary>The Cedar type that <c>[CedarEnum]</c> gives an enum, <c>String</c> or <c>Long</c>, or null when the enum has none.</summary>
+    public static string? EnumRepresentation(ITypeSymbol type)
+    {
         var data = FindAttribute(type, CedarEnumName);
         if (data is not null && data.ConstructorArguments.Length == 1)
         {
             var representation = EnumName(data.ConstructorArguments[0]);
-            if (representation == "String")
+            if (representation == "String" || representation == "Long")
             {
-                return MapOutcome.Ok(new PrimitiveTypeExpr("String"));
-            }
-
-            if (representation == "Long")
-            {
-                return MapOutcome.Ok(new PrimitiveTypeExpr("Long"));
+                return representation;
             }
         }
 
-        return MapOutcome.MissingEnum(type);
+        return null;
     }
 
     // A type that carries a Cedar attribute: an entity or stub becomes an Entity reference, a record a common type reference.

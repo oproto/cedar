@@ -14,6 +14,9 @@ public class CedarAttributesTests
     [InlineData(typeof(CedarEnumAttribute), AttributeTargets.Enum, false, true)]
     [InlineData(typeof(CedarRecordAttribute), AttributeTargets.Class | AttributeTargets.Struct, false, true)]
     [InlineData(typeof(CedarExternalAttribute), AttributeTargets.Class | AttributeTargets.Struct, false, true)]
+    [InlineData(typeof(CedarActionsAttribute), AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Enum, false, false)]
+    [InlineData(typeof(CedarActionAttribute), AttributeTargets.Field, false, false)]
+    [InlineData(typeof(CedarPolicyAttribute), AttributeTargets.Field | AttributeTargets.Property | AttributeTargets.Method, false, false)]
     public void Attribute_IsSealedInNamespaceWithExpectedUsage(Type type, AttributeTargets targets, bool allowMultiple, bool inherited)
     {
         type.IsSealed.Should().BeTrue();
@@ -42,6 +45,17 @@ public class CedarAttributesTests
         attribute.Name.Should().BeNull();
         attribute.Type.Should().Be(CedarType.Inferred);
         attribute.Presence.Should().Be(CedarPresence.Inferred);
+        var actions = new CedarActionsAttribute();
+        actions.Principal.Should().BeNull();
+        actions.Resource.Should().BeNull();
+        actions.Context.Should().BeNull();
+        var action = new CedarActionAttribute();
+        action.Principal.Should().BeNull();
+        action.Resource.Should().BeNull();
+        action.Context.Should().BeNull();
+        var policy = new CedarPolicyAttribute();
+        policy.Name.Should().BeNull();
+        policy.Description.Should().BeNull();
         ((int)CedarType.Inferred).Should().Be(0);
         ((int)CedarPresence.Inferred).Should().Be(0);
     }
@@ -75,5 +89,32 @@ public class CedarAttributesTests
         Enum.GetNames<CedarEnumRepresentation>().Should().Equal("String", "Long");
         Enum.GetNames<CedarType>().Should().Equal("Inferred", "String", "Long", "Boolean", "Decimal", "Datetime", "Duration", "IpAddr");
         Enum.GetNames<CedarPresence>().Should().Equal("Inferred", "Required", "Optional");
+    }
+
+    [CedarActions(Principal = typeof(TypeParent), Resource = typeof(StringChild), Context = typeof(TypeChild))]
+    private static class ActionContainer
+    {
+        [CedarAction(Resource = typeof(TypeParent))]
+        public const string Read = "read";
+    }
+
+    [CedarPolicy(Name = "pinned", Description = "text")]
+    private const string RawPolicy = "permit (principal, action, resource);";
+
+    [Fact]
+    public void ActionAndPolicyAttributes_KeepTheirNamedValues()
+    {
+        var container = typeof(ActionContainer).GetCustomAttribute<CedarActionsAttribute>()!;
+        container.Principal.Should().Be(typeof(TypeParent));
+        container.Resource.Should().Be(typeof(StringChild));
+        container.Context.Should().Be(typeof(TypeChild));
+        var action = typeof(ActionContainer).GetField(nameof(ActionContainer.Read))!.GetCustomAttribute<CedarActionAttribute>()!;
+        action.Resource.Should().Be(typeof(TypeParent));
+        action.Principal.Should().BeNull();
+        var policy = typeof(CedarAttributesTests)
+            .GetField(nameof(RawPolicy), BindingFlags.NonPublic | BindingFlags.Static)!
+            .GetCustomAttribute<CedarPolicyAttribute>()!;
+        policy.Name.Should().Be("pinned");
+        policy.Description.Should().Be("text");
     }
 }

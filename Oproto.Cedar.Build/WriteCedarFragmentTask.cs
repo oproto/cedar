@@ -4,8 +4,8 @@ using Microsoft.Build.Utilities;
 using MSBuildTask = Microsoft.Build.Utilities.Task;
 namespace Oproto.Cedar.Build;
 /// <summary>
-/// Writes <c>&lt;AssemblyName&gt;.cedarschema.json</c> and <c>&lt;AssemblyName&gt;.cedarexternals.json</c>
-/// from the <c>Oproto.Cedar.Generated.CedarFragment</c> constants of the compiled assembly.
+/// Writes <c>&lt;AssemblyName&gt;.cedarschema.json</c>, <c>&lt;AssemblyName&gt;.cedarexternals.json</c> and,
+/// when the project has policies, <c>&lt;AssemblyName&gt;.cedarpolicies.json</c> from the <c>Oproto.Cedar.Generated.CedarFragment</c> constants of the compiled assembly.
 /// </summary>
 /// <remarks>
 /// The type is public because MSBuild can only load public task classes. The task ships inside the
@@ -15,13 +15,14 @@ public sealed class WriteCedarFragmentTask : MSBuildTask
 {
     internal const string SchemaSuffix = ".cedarschema.json";
     internal const string ExternalsSuffix = ".cedarexternals.json";
+    internal const string PoliciesSuffix = ".cedarpolicies.json";
     /// <summary>The compiled assembly that the source generator ran for, normally the intermediate assembly in obj.</summary>
     [Required]
     public string AssemblyPath { get; set; } = string.Empty;
-    /// <summary>The assembly name, which is the base name of both files.</summary>
+    /// <summary>The assembly name, which is the base name of the files.</summary>
     [Required]
     public string AssemblyName { get; set; } = string.Empty;
-    /// <summary>The directory that receives the two files. It is created when it is missing.</summary>
+    /// <summary>The directory that receives the files. It is created when it is missing.</summary>
     [Required]
     public string OutputDirectory { get; set; } = string.Empty;
     /// <summary>The files that were written. Empty when the assembly has no Cedar types.</summary>
@@ -33,8 +34,9 @@ public sealed class WriteCedarFragmentTask : MSBuildTask
         WrittenFiles = Array.Empty<ITaskItem>();
         var schemaPath = Path.Combine(OutputDirectory, AssemblyName + SchemaSuffix);
         var externalsPath = Path.Combine(OutputDirectory, AssemblyName + ExternalsSuffix);
+        var policiesPath = Path.Combine(OutputDirectory, AssemblyName + PoliciesSuffix);
         // Never leave the files of an earlier build behind, whatever happens next.
-        if (!TryDelete(schemaPath) || !TryDelete(externalsPath))
+        if (!TryDelete(schemaPath) || !TryDelete(externalsPath) || !TryDelete(policiesPath))
         {
             return false;
         }
@@ -74,6 +76,10 @@ public sealed class WriteCedarFragmentTask : MSBuildTask
         {
             Log.LogError("Oproto.Cedar: CedarFragment.ExternalsJson of '{0}' is missing or empty.", AssemblyName);
         }
+        if (result.Fragment.PoliciesJson is { Length: 0 })
+        {
+            Log.LogError("Oproto.Cedar: CedarFragment.PoliciesJson of '{0}' is empty.", AssemblyName);
+        }
         if (Log.HasLoggedErrors)
         {
             return false;
@@ -84,6 +90,10 @@ public sealed class WriteCedarFragmentTask : MSBuildTask
             var encoding = new UTF8Encoding(false);
             File.WriteAllText(schemaPath, result.Fragment.SchemaJson + "\n", encoding);
             File.WriteAllText(externalsPath, result.Fragment.ExternalsJson + "\n", encoding);
+            if (result.Fragment.PoliciesJson is not null)
+            {
+                File.WriteAllText(policiesPath, result.Fragment.PoliciesJson + "\n", encoding);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -92,7 +102,13 @@ public sealed class WriteCedarFragmentTask : MSBuildTask
         }
         Log.LogMessage(MessageImportance.Normal, "Oproto.Cedar: wrote {0}", schemaPath);
         Log.LogMessage(MessageImportance.Normal, "Oproto.Cedar: wrote {0}", externalsPath);
-        WrittenFiles = new ITaskItem[] { new TaskItem(schemaPath), new TaskItem(externalsPath) };
+        var written = new List<ITaskItem> { new TaskItem(schemaPath), new TaskItem(externalsPath) };
+        if (result.Fragment.PoliciesJson is not null)
+        {
+            Log.LogMessage(MessageImportance.Normal, "Oproto.Cedar: wrote {0}", policiesPath);
+            written.Add(new TaskItem(policiesPath));
+        }
+        WrittenFiles = written.ToArray();
         return !Log.HasLoggedErrors;
     }
     private bool TryDelete(string path)

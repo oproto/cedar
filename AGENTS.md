@@ -9,8 +9,8 @@ The rules live in `.kiro/steering/*.md`. Read the relevant file before changing 
 | File | Covers |
 |------|--------|
 | [documentation.md](.kiro/steering/documentation.md) | Documentation standards, changelogs, documentation validation, sync with `cedar.md` |
-| [entity-patterns.md](.kiro/steering/entity-patterns.md) | Placeholder: how to declare schema and policies in code, once the design settles |
-| [cedar.md](.kiro/steering/cedar.md) | Placeholder: compact API reference, once the design settles |
+| [entity-patterns.md](.kiro/steering/entity-patterns.md) | How to declare schema, actions and policies in code, with the common mistakes |
+| [cedar.md](.kiro/steering/cedar.md) | Compact API reference for the schema, actions and policies |
 | [tech.md](.kiro/steering/tech.md) | Frameworks, dependencies, commands, async conventions |
 | [structure.md](.kiro/steering/structure.md) | Solution layout and architectural patterns |
 | [product.md](.kiro/steering/product.md) | What the library is and who it is for |

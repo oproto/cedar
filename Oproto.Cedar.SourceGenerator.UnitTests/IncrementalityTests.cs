@@ -137,4 +137,204 @@ public class IncrementalityTests
         Reasons(result, TrackingNames.Namespace).Should().Contain(IncrementalStepRunReason.Modified);
         Reasons(result, TrackingNames.Fragment).Should().Contain(IncrementalStepRunReason.Modified);
     }
+
+    // The same steps and the Actions step, for a source that declares actions. The Invoice source has none, so its Actions
+    // step has no output and is not part of Steps.
+    private static readonly string[] StepsWithActions = Steps.Concat(new[] { TrackingNames.Actions }).ToArray();
+
+    [Fact]
+    public void RunningAgainWithActions_ReusesEveryStep()
+    {
+        var compilation = GeneratorHarness.CreateCompilation(Sources.BothActionStyles);
+        var result = RunTwice(compilation, compilation);
+
+        foreach (var step in StepsWithActions)
+        {
+            Reasons(result, step).Should().NotBeEmpty(step);
+            Reasons(result, step).Should().OnlyContain(reason => reason == IncrementalStepRunReason.Cached, step);
+        }
+
+        OutputReasons(result).Should().NotBeEmpty();
+        OutputReasons(result).Should().OnlyContain(reason => reason == IncrementalStepRunReason.Cached);
+    }
+
+    [Fact]
+    public void AddingAnUnrelatedFile_LeavesTheActionsStepAndTheOutputUnchanged()
+    {
+        var first = GeneratorHarness.CreateCompilation(Sources.Actions);
+        var second = first.AddSyntaxTrees(CSharpSyntaxTree.ParseText("public class Unrelated { }", GeneratorHarness.DefaultParseOptions, path: "Unrelated.cs"));
+        var result = RunTwice(first, second);
+
+        foreach (var step in StepsWithActions)
+        {
+            Reasons(result, step).Should().NotBeEmpty(step);
+            Reasons(result, step).Should().OnlyContain(reason => Reused.Contains(reason), step);
+        }
+
+        OutputReasons(result).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
+
+    [Fact]
+    public void ChangingAnActionName_RunsTheActionsStepAndRegeneratesTheOutput()
+    {
+        // Same length, so no later declaration moves.
+        var (first, second) = Edit(Sources.Actions, Sources.Actions.Replace("\"readInvoice\"", "\"readInvoicf\""));
+        var result = RunTwice(first, second);
+
+        Reasons(result, TrackingNames.Actions).Should().Contain(IncrementalStepRunReason.Modified);
+        Reasons(result, TrackingNames.Fragment).Should().Contain(IncrementalStepRunReason.Modified);
+        OutputReasons(result).Should().Contain(IncrementalStepRunReason.Modified);
+        // The types are untouched.
+        Reasons(result, TrackingNames.Entities).Should().OnlyContain(reason => Reused.Contains(reason));
+        Reasons(result, TrackingNames.Records).Should().OnlyContain(reason => Reused.Contains(reason));
+        Reasons(result, TrackingNames.Externals).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
+
+    [Fact]
+    public void MovingActionDeclarations_ChangesTheActionModelsButNotTheGeneratedOutput()
+    {
+        // The positions are part of the action models but not of the fragment result, so the files are not generated again.
+        var (first, second) = Edit(Sources.Actions, "\n\n" + Sources.Actions);
+        var result = RunTwice(first, second);
+
+        Reasons(result, TrackingNames.Actions).Should().Contain(IncrementalStepRunReason.Modified);
+        Reasons(result, TrackingNames.Fragment).Should().OnlyContain(reason => reason == IncrementalStepRunReason.Unchanged);
+        OutputReasons(result).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
+
+    [Fact]
+    public void ChangingAnEntity_LeavesTheActionsStepUnchanged()
+    {
+        var (first, second) = Edit(Sources.Actions, Sources.Actions.Replace("Number", "Numbex"));
+        var result = RunTwice(first, second);
+
+        Reasons(result, TrackingNames.Entities).Should().Contain(IncrementalStepRunReason.Modified);
+        Reasons(result, TrackingNames.Actions).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
+
+    // The same steps, the Actions step and the Policies step, for a source that declares policies. The Invoice source has none.
+    private static readonly string[] StepsWithPolicies = StepsWithActions.Concat(new[] { TrackingNames.Policies }).ToArray();
+
+    // A compilation of several files, and the same compilation after the text of one file was replaced.
+    private static (CSharpCompilation Original, CSharpCompilation Edited) EditFile(IReadOnlyList<(string Path, string Text)> files, int index, string edited)
+    {
+        var first = GeneratorHarness.CreateCompilation(files);
+        var tree = CSharpSyntaxTree.ParseText(edited, GeneratorHarness.DefaultParseOptions, path: files[index].Path);
+        return (first, first.ReplaceSyntaxTree(first.SyntaxTrees[index], tree));
+    }
+
+    private static string FragmentSource(GeneratorRunResult result) =>
+        result.GeneratedSources.Single(source => source.HintName == "CedarFragment.g.cs").SourceText.ToString();
+
+    [Fact]
+    public void RunningAgainWithPolicies_ReusesEveryStep()
+    {
+        var compilation = GeneratorHarness.CreateCompilation(Sources.TypedPolicies);
+        var result = RunTwice(compilation, compilation);
+
+        foreach (var step in StepsWithPolicies)
+        {
+            Reasons(result, step).Should().NotBeEmpty(step);
+            Reasons(result, step).Should().OnlyContain(reason => reason == IncrementalStepRunReason.Cached, step);
+        }
+
+        OutputReasons(result).Should().NotBeEmpty();
+        OutputReasons(result).Should().OnlyContain(reason => reason == IncrementalStepRunReason.Cached);
+    }
+
+    [Fact]
+    public void AddingAnUnrelatedFile_LeavesThePoliciesStepAndTheOutputUnchanged()
+    {
+        var first = GeneratorHarness.CreateCompilation(Sources.TypedPolicies);
+        var second = first.AddSyntaxTrees(CSharpSyntaxTree.ParseText("public class Unrelated { }", GeneratorHarness.DefaultParseOptions, path: "Unrelated.cs"));
+        var result = RunTwice(first, second);
+
+        foreach (var step in StepsWithPolicies)
+        {
+            Reasons(result, step).Should().NotBeEmpty(step);
+            Reasons(result, step).Should().OnlyContain(reason => Reused.Contains(reason), step);
+        }
+
+        OutputReasons(result).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
+
+    [Fact]
+    public void EditingAPolicyBody_RunsThePoliciesStepAndRegeneratesTheOutput_ButNotTheTypes()
+    {
+        // The same length, so no later declaration moves.
+        var (first, second) = Edit(Sources.TypedPolicies, Sources.TypedPolicies.Replace("\"approver\"", "\"approvex\""));
+        var result = RunTwice(first, second);
+
+        Reasons(result, TrackingNames.Policies).Should().Contain(IncrementalStepRunReason.Modified);
+        Reasons(result, TrackingNames.Fragment).Should().Contain(IncrementalStepRunReason.Modified);
+        OutputReasons(result).Should().Contain(IncrementalStepRunReason.Modified);
+        FragmentSource(result).Should().Contain("approvex");
+        Reasons(result, TrackingNames.Entities).Should().OnlyContain(reason => Reused.Contains(reason));
+        Reasons(result, TrackingNames.Records).Should().OnlyContain(reason => Reused.Contains(reason));
+        Reasons(result, TrackingNames.Externals).Should().OnlyContain(reason => Reused.Contains(reason));
+        Reasons(result, TrackingNames.Actions).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
+
+    [Fact]
+    public void EditingARawPolicy_RunsThePoliciesStepAndRegeneratesTheOutput()
+    {
+        var (first, second) = Edit(Sources.RawPolicies, Sources.RawPolicies.Replace("readInvoice", "readInvoicf"));
+        var result = RunTwice(first, second);
+
+        Reasons(result, TrackingNames.Policies).Should().Contain(IncrementalStepRunReason.Modified);
+        Reasons(result, TrackingNames.Fragment).Should().Contain(IncrementalStepRunReason.Modified);
+        FragmentSource(result).Should().Contain("readInvoicf");
+        Reasons(result, TrackingNames.Entities).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
+
+    [Fact]
+    public void MovingPolicyDeclarations_ChangesThePolicyModelsButNotTheGeneratedOutput()
+    {
+        // The positions are part of the policy models but not of the fragment result, so the files are not generated again.
+        var (first, second) = Edit(Sources.TypedPolicies, "\n\n" + Sources.TypedPolicies);
+        var result = RunTwice(first, second);
+
+        Reasons(result, TrackingNames.Policies).Should().Contain(IncrementalStepRunReason.Modified);
+        Reasons(result, TrackingNames.Fragment).Should().OnlyContain(reason => reason == IncrementalStepRunReason.Unchanged);
+        OutputReasons(result).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
+
+    [Fact]
+    public void ChangingAnEntity_LeavesThePoliciesStepUnchanged()
+    {
+        var (first, second) = Edit(Sources.TypedPolicies, Sources.TypedPolicies.Replace("Number", "Numbex"));
+        var result = RunTwice(first, second);
+
+        Reasons(result, TrackingNames.Entities).Should().Contain(IncrementalStepRunReason.Modified);
+        Reasons(result, TrackingNames.Policies).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
+
+    // A policy reads the Cedar namespace and the declarations of other files, so the statement has to follow them. These tests
+    // change only the other file. They show what the pipeline does when the policy declaration itself did not change.
+
+    [Fact]
+    public void ChangingTheNamespaceInAnotherFile_ChangesTheStatements()
+    {
+        const string Namespace = "using Oproto.Cedar;\n[assembly: CedarNamespace(\"Billing\")]\n";
+        const string Policies = "using Oproto.Cedar;\n[CedarEntity] public class Doc { }\n[CedarActions(Resource = typeof(Doc))] public static class Acts { [CedarAction] public const string Read = \"read\"; }\n"
+            + "public static class Policies { [CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: a => a.Equals(Acts.Read), resource: r => r.Is<Doc>()); }\n";
+        var files = new[] { ("A.cs", Namespace), ("B.cs", Policies) };
+        var (first, second) = EditFile(files, 0, Namespace.Replace("Billing", "Accounting"));
+        var result = RunTwice(first, second);
+
+        FragmentSource(result).Should().Contain("Accounting::Action::").And.Contain("Accounting::Doc").And.NotContain("Billing::");
+    }
+
+    [Fact]
+    public void ChangingTheEnumRepresentationInAnotherFile_ChangesTheStatements()
+    {
+        const string Enum = "using Oproto.Cedar;\n[CedarEnum(CedarEnumRepresentation.String)] public enum Status { Draft = 1, Paid = 2 }\n";
+        const string Policies = "using Oproto.Cedar;\n[assembly: CedarNamespace(\"T\")]\n[CedarEntity] public class Doc { [CedarAttribute] public Status Status { get; set; } }\n"
+            + "public static class Policies { [CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: a => a.Any(), resource: r => r.Is<Doc>()).When((p, r) => r.Status == Status.Paid); }\n";
+        var files = new[] { ("A.cs", Enum), ("B.cs", Policies) };
+        var (first, second) = EditFile(files, 0, Enum.Replace("String", "Long"));
+        var result = RunTwice(first, second);
+
+        FragmentSource(result).Should().Contain("resource.Status == 2").And.NotContain("\"\"Paid\"\"");
+    }
 }

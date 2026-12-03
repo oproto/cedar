@@ -71,7 +71,7 @@ internal static class Descriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Entity, record and external types share one name space per project, and the attributes of one type must have distinct names.",
+        description: "Entity, record and external types share one name space per project, and the attributes of one type must have distinct names. So must the action names, the types that carry [CedarActions] and the policy names, each in a name space of its own.",
         helpLinkUri: HelpLinkBase + "cedar006");
 
     public static readonly DiagnosticDescriptor NoCedarProperties = new DiagnosticDescriptor(
@@ -83,4 +83,54 @@ internal static class Descriptors
         isEnabledByDefault: true,
         description: "A class or struct of the project without a [CedarAttribute] property would silently become an empty record. Mark its properties, set the Type property of [CedarAttribute], or put [CedarRecord] on the type when an empty record is intended.",
         helpLinkUri: HelpLinkBase + "cedar007");
+
+    public static readonly DiagnosticDescriptor InvalidAction = new DiagnosticDescriptor(
+        id: "CEDAR008",
+        title: "Action declaration is not valid",
+        messageFormat: "Action '{0}': {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "An action is a const string field, or an enum member, of a type marked [CedarActions], and the field carries [CedarAction]. The name must not be empty, Principal and Resource must be [CedarEntity] or [CedarExternal] types of this project, and Context must be a [CedarRecord] type of this project.",
+        helpLinkUri: HelpLinkBase + "cedar008");
+
+    public static readonly DiagnosticDescriptor UnsupportedPolicy = new DiagnosticDescriptor(
+        id: "CEDAR009",
+        title: "Policy declaration or expression is not supported",
+        messageFormat: "Policy '{0}': {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A raw policy is a const string field that holds the Cedar text. A typed policy is a static property or method that returns Policy, built with Policy.Permit or Policy.Forbid and When or Unless conditions. A condition uses only comparisons, &&, ||, !, attribute paths, Contains, Has and Entity<T>. Write anything else as raw Cedar text.",
+        helpLinkUri: HelpLinkBase + "cedar009");
+
+    public static readonly DiagnosticDescriptor PolicyAttributeUnavailable = new DiagnosticDescriptor(
+        id: "CEDAR010",
+        title: "Policy attribute is not available",
+        messageFormat: "Policy '{0}': attribute '{1}' is not available on '{2}': {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A typed policy can read only properties that carry [CedarAttribute] and are declared on the type of this project that the expression reads them from. Inherited properties, types of other assemblies and the context of an action that is not named in the scope are not available.",
+        helpLinkUri: HelpLinkBase + "cedar010");
+
+    public static readonly DiagnosticDescriptor PolicyTypeInvalid = new DiagnosticDescriptor(
+        id: "CEDAR011",
+        title: "Policy type is not a Cedar entity or stub",
+        messageFormat: "Policy '{0}': '{1}' is not a [CedarEntity] or [CedarExternal] type of this project",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The type argument of Entity<T>, Is<T>, IsIn<T, TParent>, In and Equals<T> in a typed policy must be a [CedarEntity] or [CedarExternal] type of this project.",
+        helpLinkUri: HelpLinkBase + "cedar011");
+
+    public static readonly DiagnosticDescriptor ActionNotDeclared = new DiagnosticDescriptor(
+        id: "CEDAR012",
+        title: "Action is not declared",
+        messageFormat: "Policy '{0}': '{1}' is not an action. Reference a field marked [CedarAction] in a type marked [CedarActions].",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A typed policy names its action with a const string field or an enum member that carries [CedarAction] and is declared in a type marked [CedarActions] of this project. A string literal or any other value is not an action.",
+        helpLinkUri: HelpLinkBase + "cedar012");
 }

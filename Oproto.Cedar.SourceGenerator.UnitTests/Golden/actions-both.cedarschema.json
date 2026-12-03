@@ -1,0 +1,106 @@
+{
+  "Billing": {
+    "commonTypes": {
+      "ApprovalContext": {
+        "type": "Record",
+        "attributes": {
+          "Reason": {
+            "type": "String"
+          }
+        }
+      }
+    },
+    "entityTypes": {
+      "Invoice": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "Number": {
+              "type": "String"
+            }
+          }
+        }
+      },
+      "Report": {
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      }
+    },
+    "actions": {
+      "Archive": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Report"
+          ],
+          "context": {
+            "type": "Billing::ApprovalContext"
+          }
+        }
+      },
+      "Print": {
+        "appliesTo": {
+          "principalTypes": [
+            "Billing::Invoice"
+          ],
+          "resourceTypes": [
+            "Billing::Invoice"
+          ]
+        }
+      },
+      "View": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Report"
+          ]
+        }
+      },
+      "approveInvoice": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Invoice"
+          ],
+          "context": {
+            "type": "Billing::ApprovalContext"
+          }
+        }
+      },
+      "audit": {
+        "appliesTo": {
+          "principalTypes": [],
+          "resourceTypes": []
+        }
+      },
+      "exportInvoices": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Report"
+          ]
+        }
+      },
+      "readInvoice": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Invoice"
+          ]
+        }
+      }
+    }
+  }
+}

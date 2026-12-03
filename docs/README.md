@@ -2,12 +2,13 @@
 
 Oproto.Cedar lets .NET code be the source of truth for Cedar schema and policies, primarily for Amazon Verified Permissions.
 
-> **Status**: pre-release, design in progress. Nothing is published to NuGet yet. The Cedar schema side exists (attributes and a source generator that emits a schema fragment). Actions, policies and the merge tool do not.
+> **Status**: pre-release, design in progress. Nothing is published to NuGet yet. The schema side, actions and policies exist: attributes and builder types declare them, and a source generator emits a schema fragment, a manifest of policies and a file of external references. The merge tool does not exist yet.
 
 ## Documentation Structure
 
 - **[Getting Started](getting-started/README.md)**: status, a first schema declaration, building from source and running the tests
 - **[Cedar Schema](schema/README.md)**: declaring entities, type mapping, external references and diagnostics
+- **[Actions and Policies](policies/README.md)**: declaring actions, raw and typed policies, templates and the policy manifest
 - **[Design Decisions](design/README.md)**: working record of the design discussion
 - **[Roadmap](ROADMAP.md)**: ideas and deferred work
 - **[Index](INDEX.md)**: alphabetical index of the documentation

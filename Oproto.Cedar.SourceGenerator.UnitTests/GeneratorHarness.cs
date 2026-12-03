@@ -18,6 +18,9 @@ internal sealed class GeneratorRun
 
         var tree = result.GeneratedTrees.FirstOrDefault(t => t.FilePath.EndsWith("CedarFragment.g.cs", StringComparison.Ordinal));
         GeneratedSource = tree?.ToString();
+        ActionNamesSource = result.GeneratedTrees
+            .FirstOrDefault(t => t.FilePath.EndsWith("CedarActionNames.g.cs", StringComparison.Ordinal))
+            ?.ToString();
 
         // The consts are read through the symbols of the output compilation. That proves that the generated literals
         // compile and that the compiler reads back exactly the text the generator wrote.
@@ -25,9 +28,10 @@ internal sealed class GeneratorRun
         Namespace = Const(fragment, "Namespace");
         SchemaJson = Const(fragment, "SchemaJson");
         ExternalsJson = Const(fragment, "ExternalsJson");
+        PoliciesJson = Const(fragment, "PoliciesJson");
     }
 
-    /// <summary>The diagnostics the generator reported (CEDAR001 to CEDAR007).</summary>
+    /// <summary>The diagnostics the generator reported (CEDAR001 to CEDAR012).</summary>
     public ImmutableArray<Diagnostic> Diagnostics { get; }
 
     public Compilation OutputCompilation { get; }
@@ -37,11 +41,17 @@ internal sealed class GeneratorRun
     /// <summary>The text of CedarFragment.g.cs, or null when the generator did not emit it.</summary>
     public string? GeneratedSource { get; }
 
+    /// <summary>The text of CedarActionNames.g.cs, or null when the generator did not emit it.</summary>
+    public string? ActionNamesSource { get; }
+
     public string? Namespace { get; }
 
     public string? SchemaJson { get; }
 
     public string? ExternalsJson { get; }
+
+    /// <summary>The <c>PoliciesJson</c> constant of CedarFragment, or null when the generator did not write it.</summary>
+    public string? PoliciesJson { get; }
 
     public bool HasFragment => GeneratedSource is not null;
 

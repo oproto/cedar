@@ -6,7 +6,7 @@ keywords: ["design", "decisions", "schema", "namespace", "memberOf", "external r
 ---
 [Documentation](../README.md) > Design Decisions
 # Design Decisions
-Working record of the design discussion. The schema side of the "Decided" items is implemented (see the table below). Actions, policies, the merge tool, target profiles and the "Open" items are not. Names in the unimplemented sketches are illustrative and may change. The [API Draft](api-draft.md) sketches the code for actions and policies. The implemented API is documented in [Cedar Schema](../schema/README.md).
+Working record of the design discussion. The schema side, actions and policies of the "Decided" items are implemented (see the table below). The merge tool, target profiles and the "Open" items are not. Names in the unimplemented sketches are illustrative and may change. The [API Draft](api-draft.md) keeps the first sketch of the code for actions and policies next to what was built. The implemented API is documented in [Cedar Schema](../schema/README.md) and [Actions and Policies](../policies/README.md).
 ## Context
 Several repositories each emit partial Cedar schema fragments and policy bundles at build time through a source generator. A merge tool in CI/CD combines the fragments from all repositories and validates the result. The primary target is Amazon Verified Permissions.
 ## Implementation status
@@ -18,9 +18,9 @@ Several repositories each emit partial Cedar schema fragments and policy bundles
 | References: type reference, stub, string | Implemented for `MemberOf`. Entity-valued attributes take a type reference only. See [External References](../schema/external-references.md). |
 | Stub with a shape | Implemented. The merge tool check is not. |
 | Referenced libraries are references only | Not implemented: Cedar attributes of referenced assemblies are not read. A stub is the way to name such a type. |
-| Actions with a constant each | Not implemented. |
-| Policies, raw and typed | Not implemented. |
-| Output: Cedar JSON schema | Implemented as two files, see below. Policy manifest not implemented. |
+| Actions with a constant each | Implemented, in two declaration styles. See [Actions](../policies/actions.md). |
+| Policies, raw and typed | Implemented. See [Policies](../policies/policies.md). |
+| Output: Cedar JSON schema, policy manifest | Implemented as three files, see below. |
 | An MSBuild task writes the files after the build | Implemented in `Oproto.Cedar.Build`, bundled in `Oproto.Cedar`. See [Cedar Schema](../schema/README.md#where-the-files-are-written). |
 | Merge rules | Not implemented. |
 | Type mapping | Implemented, see [Type Mapping](../schema/type-mapping.md). `TimeOnly` and `Dictionary` are not mapped. |
@@ -63,12 +63,12 @@ A project can also reference a library that contains real definitions, for examp
 A project does not re-emit definitions it does not own. Two alternatives were considered and dropped until there is a use case: re-emitting every visible definition, and shipping a fragment inside a library's package for transitive collection.
 
 ### Actions are declared flexibly, and every action gets a constant
-The declaration style is not fixed (for example a static class of constants, an enum or an attribute). Whatever the style, the generator emits a constant for each action so code can reference it.
+The declaration style is not fixed. Two styles exist (a `const string` field and an enum member, rows 28 to 29 below), and others can follow. Whatever the style, the generator emits a constant for each action so code can reference it.
 ### Policies are available as raw Cedar text and as a typed form
-Raw text is the escape hatch. The typed form is translated to Cedar text by the source generator at compile time, from the syntax tree and semantic model of restricted lambda or builder expressions. Dynamic expressions would use raw text.
+Raw text is the escape hatch. The typed form is translated to Cedar text by the source generator at compile time, from the syntax tree and semantic model of restricted builder expressions. Dynamic expressions use raw text. The built shapes are under Proposed (rows 34 to 43).
 ### Output
 - Schema fragments use the Cedar JSON schema format, which Verified Permissions accepts natively as `cedarJson`.
-- Policies are Cedar text statements, bundled in one JSON manifest with IDs and descriptions.
+- Policies are Cedar text statements, bundled in one JSON manifest with names and descriptions.
 - The human-readable `.cedarschema` form can be derived later with the Cedar CLI.
 - An MSBuild task writes the files after every build, as in the open-api project. The source generator cannot write files. The details of the task are under Proposed.
 ### Merge rules
@@ -121,14 +121,14 @@ A class or struct of the project that is used as an attribute type and has no ma
 - **`TimeOnly`.** Not mapped for now. `duration` since midnight is a possible mapping.
 - **`Dictionary<string, T>`.** Unsupported for now. Cedar entity tags are a string-keyed map with one value type, and could back this later.
 - **Action hierarchies.** Deferred. Action groups could later be declared on the child with a member-of declaration, as for entities, so nothing decided now blocks them.
-- **Policy names and templates.** See the proposal below.
+- **Verified Permissions acceptance.** Whether Amazon Verified Permissions accepts annotations in static policies, and `appliesTo` arrays that are empty. The generator writes neither annotations nor anything but empty arrays for a missing side, and the Cedar CLI accepts both. See the end of the Proposed section.
 
 ## Proposed
-Choices that the design left open. The first slice implements the smallest option for each one. They are not decided. A rename or a different choice is a change in one place. The attribute names and the diagnostic IDs are placeholders.
+Choices that the design left open. The first and the third slice implement the smallest option for each one. They are not decided. A rename or a different choice is a change in one place. The attribute names and the diagnostic IDs are placeholders.
 ### Output and attributes
 | # | Open point | Choice in the first slice |
 |---|---|---|
-| 1 | How the generator hands the fragment to build and CI | One class per project, `Oproto.Cedar.Generated.CedarFragment` (`internal static`, `const string Namespace`, `SchemaJson`, `ExternalsJson`), in `CedarFragment.g.cs`. A generator cannot write files, so the build task reads the three constants and writes the files (rows 20 to 27). |
+| 1 | How the generator hands the fragment to build and CI | One class per project, `Oproto.Cedar.Generated.CedarFragment` (`internal static`, `const string Namespace`, `SchemaJson`, `ExternalsJson`, and `PoliciesJson` when the project has policies, row 45), in `CedarFragment.g.cs`. A generator cannot write files, so the build task reads the constants and writes the files (rows 20 to 27 and 44 to 46). |
 | 2 | Fragment file names and layout | Two files per project: `<AssemblyName>.cedarschema.json` (pure Cedar JSON schema) and `<AssemblyName>.cedarexternals.json`. The Cedar CLI rejects unknown keys, so the references cannot be inside the schema. Pretty-printed with 2 spaces, `\n` line breaks, sorted keys. The task adds one trailing `\n`. |
 | 3 | `MemberOf` string form | Fully qualified and used as written: at least two segments separated by `::`, each matching `[A-Za-z_][A-Za-z0-9_]*`. Anything else is `CEDAR005`. |
 | 4 | Shape of the externals file | `{"namespace": ..., "externalTypes": [{"name": ..., "attributes"?: {...}}]}`. One entry per stub plus one per distinct `MemberOf` string that no stub names. Sorted by name. |
@@ -145,14 +145,14 @@ Choices that the design left open. The first slice implements the smallest optio
 | 15 | Explicit empty namespace | `[assembly: CedarNamespace("")]` is accepted and passed through. Profile checks are not implemented. |
 | 16 | Output when there are errors | Any error emits no `CedarFragment`. A project with no Cedar type emits nothing. A project with only stubs and a namespace emits a fragment with empty `entityTypes`. |
 | 17 | Common type reference form | `{"type": "Billing::Address"}` and `{"type": "Entity", "name": "Billing::Customer"}`. Validated with Cedar CLI 4.15.0, not with Amazon Verified Permissions. |
-| 18 | Cedar CLI check in CI | The fragment is deep-merged with `jq` with hand-written schemas of the owners (`tests/fixtures/cedar`) and validated against a policy. Two negative checks must fail: the fragment without the owner schema (exit 1) and an invalid policy (exit 3). |
+| 18 | Cedar CLI check in CI | The fragment is deep-merged with `jq` with the hand-written schema of the owner (`tests/fixtures/cedar`) and the generated policies are validated against it. Three negative checks must fail: the fragment without the owner schema (exit 1), an invalid policy (exit 3) and a schema without the actions (exit 3). Row 48 describes the third slice. |
 | 19 | Type without Cedar properties | `CEDAR007`, "Attribute type has no Cedar properties", an error on the property. Not raised for a type with `[CedarRecord]`, `[CedarEntity]` or `[CedarExternal]`, or when `Type =` is set. Properties inherited from a base class do not count. The ID and the wording are placeholders. |
 | 20 | Where the task ships | Bundled in the `Oproto.Cedar` package: `build/Oproto.Cedar.targets` and `build/Oproto.Cedar.Build.dll`. `Oproto.Cedar.Build` is not packable and the package has no dependency on it. One `PackageReference` gives a consumer the task. |
 | 21 | Property names and defaults | `GenerateCedarFragment` (default `true`, `false` opts out) and `CedarFragmentOutputDirectory` (default `$(BaseOutputPath)cedar`, so `bin/cedar/`, relative paths resolve against the project directory). `CedarBuildTaskAssembly` overrides the task dll and is used only by the in-repo example. The task fills the item `@(CedarFragmentFile)`. The default does not depend on configuration, so CI finds the files without knowing it. |
 | 22 | How the task gets the JSON | It reads the `const string` fields of `Oproto.Cedar.Generated.CedarFragment` from the intermediate assembly in `obj/` with `System.Reflection.Metadata`. It loads no type and runs no user code, and needs no `EmitCompilerGeneratedFiles` setting. The package does not ship `System.Reflection.Metadata.dll`. |
 | 23 | Copy next to the assembly | None. Only the dedicated folder is written, so publish and pack file rules are not affected. |
 | 24 | Multi-targeting | With `TargetFrameworks`, the output goes to a `$(TargetFramework)` subfolder (`bin/cedar/net10.0/`). Inner builds can run in parallel and `#if` can make the fragments differ. |
-| 25 | Stale files | The two files of the project are deleted before `CoreCompile` and again when the task starts. A failed compile, a project that lost its Cedar types or `GenerateCedarFragment=false` leaves no file. The files are not in `FileWrites`, so `dotnet clean` keeps them. Design-time builds write nothing. |
+| 25 | Stale files | The files of the project are deleted before `CoreCompile` and again when the task starts. A failed compile or a project that lost its Cedar types leaves no file. With `GenerateCedarFragment=false` the targets do not run, so they write and delete nothing and files of an earlier build stay. The files are not in `FileWrites`, so `dotnet clean` keeps them. Design-time builds write nothing. |
 | 26 | Task error guard | A `CEDAR` error fails `CoreCompile`, so the write target does not run. When a diagnostic is lowered to a warning or `none` (a `.globalconfig` file or `NoWarn`; a section-scoped `.editorconfig` does not lower a generator diagnostic in this SDK), the task fails with an `Oproto.Cedar:` error if the assembly has types with a Cedar attribute and no `CedarFragment`. A project with no Cedar types is a quiet no-op. Task errors have no diagnostic ID. An unreadable assembly or a file that cannot be written is also an error. |
 | 27 | Direct reference only, test project | The targets are in `build/`, not `buildTransitive/`, so only a project with a direct reference writes files. The integration test project is `Oproto.Cedar.IntegrationTests`, so the CI loop (`*Tests.csproj`) runs it. It builds sample projects offline against the local package with an isolated packages folder. |
 ### Details the first slice fixed
@@ -170,15 +170,83 @@ Choices that the design left open. The first slice implements the smallest optio
 - Entity and record names use the simple name of nested types, so `A.Item` and `B.Item` collide.
 - Namespace and attribute names are passed through as written, with JSON and C# escaping. A namespace may contain `::`.
 - The analyzer release files list the IDs in `AnalyzerReleases.Unshipped.md`. `AnalyzerReleases.Shipped.md` has only the header, because nothing is shipped yet.
-- The example fixture schema of the owner (`identity.cedarschema.json`) also declares `Identity::User` as a member of `Identity::Tenant`, so the policy resolves `principal is Identity::User`.
+- The example fixture schema of the owner (`identity.cedarschema.json`) declares `Identity::User` as a member of `Identity::Tenant` and `Identity::Group`, with the attributes `Department` and `Roles`, so the generated policies resolve `principal is Identity::User in Identity::Group::"finance"`.
 - `tests/fixtures/cedar/validate.sh` exits 2 when a tool is missing and 1 when a check fails. It recreates `artifacts/cedar` on each run.
 - The task writes each constant plus one `\n`, as UTF-8 without a byte order mark. The generated constants have no trailing newline. The example `Program.cs` only prints the schema.
 - The task reads `Namespace`, `SchemaJson` and `ExternalsJson`, but only an empty or missing `SchemaJson` or `ExternalsJson` is an error.
-- `tests/fixtures/cedar/validate.sh` deletes `examples/Oproto.Cedar.Examples/bin/cedar` before the build and exits 1 when the build did not write both files.
-## Proposed: policy names and templates
-Not decided. Recorded for the discussion.
+- `tests/fixtures/cedar/validate.sh` deletes `examples/Oproto.Cedar.Examples/bin/cedar` before the build and exits 1 when the build did not write the schema, the externals file or the policy manifest.
+### Actions and policies (third slice)
+Rows 28 to 48 are the smallest option for each open point of the third slice. They are not decided. Attribute names, builder type names and diagnostic IDs are placeholders that live in one place: the library types and `Oproto.Cedar.SourceGenerator/Model/CedarNames.cs`.
 
-- Verified Permissions generates policy IDs on creation, so a later deploy step cannot match a policy in the store to a policy in code unless the code gives it a stable identity.
-- Every policy requires an explicit name in code. The name is emitted in the policy manifest. A name collision across repositories is an error, as for types.
-- Whether the name is also embedded in the policy text as a Cedar annotation depends on whether Verified Permissions accepts annotations in static policies. This has not been verified. A fallback is carrying the name in the policy description.
-- A policy template is emitted as template text with `?principal` and `?resource` placeholders. Creating policies linked to a template at runtime is out of scope. The Verified Permissions default is 40 templates per policy store.
+| # | Open point | Choice in the third slice |
+|---|---|---|
+| 28 | Action declaration styles | Two styles, one rule: an action is a **field that carries `[CedarAction]` inside a type that carries `[CedarActions]`**. Constants: a `const string` field in a class or struct, and the value is the Cedar action name. Enum: a member of an enum, and the member name is the Cedar action name. Deferred: an attribute on a method or property, string literals in a policy, a name taken from a naming convention, action groups. A `[CedarAction]` field outside a `[CedarActions]` type is ignored, and a policy that references it gets `CEDAR012`. |
+| 29 | Constant for every action | The generator emits `CedarActionNames.g.cs`: `internal static class Oproto.Cedar.Generated.CedarActionNames` with one nested `internal static class` per `[CedarActions]` type and one `public const string` per action, for both styles. Same-project typed policies reference the declared constant or enum member, because the generator cannot see generated code. Two `[CedarActions]` types with one simple name are `CEDAR006` ("Action container name"). Emitted only when there is at least one action and no error. |
+| 30 | Attribute and type names | `CedarActionsAttribute` (class, struct, enum; `Principal`, `Resource`, `Context` as defaults), `CedarActionAttribute` (field; same three properties override), `CedarPolicyAttribute` (field, property, method; `Name`, `Description`). Builder types in `Oproto.Cedar`: `Policy` (abstract; `Permit`, `Forbid`, `Entity<T>`, `Has<T>`), `Policy<TPrincipal, TResource>` (`When`, `Unless`), `EntityScope`, `ActionScope`, `ScopeClause<T>`, `ActionClause`, `EntityRef<T>`. The builder types are in `Oproto.Cedar`, so no new package. |
+| 31 | Action context | `Context = typeof(X)` where `X` is a `[CedarRecord]` of the project. Written as `"context": {"type": "<ns>::X"}`. No `Context` means no `context` key. |
+| 32 | Missing `Principal` or `Resource` | Nothing errors. The schema always writes `"appliesTo": {"principalTypes": [...], "resourceTypes": [...]}`, with an empty array for a missing side. The Cedar CLI rejects a missing key and accepts an empty array. Verified Permissions has not been checked. |
+| 33 | `appliesTo` and context type check | Principal and resource are a `[CedarEntity]` or `[CedarExternal]` type of this project, written qualified (entity) or as declared (stub). The context is a `[CedarRecord]` of this project. Anything else is `CEDAR008`. |
+| 34 | Policy member shapes | Raw: a `const string` field. Typed: a `static` property (expression body or initializer) or a `static` non-generic parameterless method with an expression body, typed `Policy` or `Policy<,>`. Anything else is `CEDAR009`. The name is `Name` or the member name. `Description` goes to the manifest. |
+| 35 | Typed form signature | `Policy.Permit` and `Policy.Forbid` take the three scope lambdas (principal, action, resource), all required. `TPrincipal` and `TResource` are inferred from the lambda results, so `r.Status` is typed. Scopes: `Any()`, `Is<T>()`, `In(EntityRef)`, `IsIn<T, TParent>(EntityRef)`, `Equals(EntityRef)`; action `Any()`, `Equals(string)`, `Equals(Enum)`. `When`, `Unless`, `When<TContext>` and `Unless<TContext>` each write one clause in call order. `Policy.Entity<T>("id")` names an entity and `Policy.Has(r.Attr)` checks an optional attribute. `action in` is deferred. |
+| 36 | Typed expression set | Operands: attribute paths from a condition parameter through `[CedarAttribute]` properties declared on the receiver's own type, the parameters, constants of type string, bool, an integer type or an enum, and `Policy.Entity<T>("id")`. Operators: `==` and `!=` on one kind (string, bool, long, enum, entity), `<`, `<=`, `>`, `>=` on `Long`, `&&`, `||`, `!`, a bare boolean attribute, `set.Contains(x)` and `Policy.Has(path)`. Parentheses only where Cedar needs them. Decimal, datetime, duration, ipaddr, string methods, arithmetic, local variables, other method calls and block bodies are `CEDAR009` and point to raw text. |
+| 37 | Enum values | `[CedarEnum(String)]`: the member name as a Cedar string. `[CedarEnum(Long)]`: the integer value. An enum without `[CedarEnum]` is `CEDAR009`. |
+| 38 | Attribute names in expressions | The name of the `[CedarAttribute]` property (`Name` or the C# name), written `.name`. A name that is not `[A-Za-z_][A-Za-z0-9_]*`, or is `true false if then else in is like has`, is written `["name"]` and `has "name"`. Only types of this project expose attributes. |
+| 39 | Context in conditions | `c.Attr` is allowed only when the action scope is `Equals(<declared action>)`, that action has a `Context` (its own or the container default), and the `TContext` of `When<TContext>` is that type. Otherwise `CEDAR010`. |
+| 40 | Diagnostic IDs (all errors) | `CEDAR008` action declaration. `CEDAR009` policy declaration or expression (the message ends with the hint to use raw text, except for an empty `Name`). `CEDAR010` attribute not available. `CEDAR011` type is not an entity or stub. `CEDAR012` action not declared. Duplicates reuse `CEDAR006` with the kinds "Policy name", "Action name" and "Action container name". A typed policy reports its first problem only. |
+| 41 | Policy names | Ordinal comparison within a project. The first declaration by file path and position is the original. Policy names and action names are separate name spaces from type names. Across projects: the later merge tool. |
+| 42 | Raw text checks | The constant must be non-empty and not whitespace (`CEDAR009`). Line endings are normalized to `\n`, and the text is otherwise unchanged. The Cedar CLI in CI is the validator. |
+| 43 | Templates | A raw policy whose text contains `?principal` or `?resource` is `"kind": "template"`, else `"static"`. The typed form never produces a template. A match inside a string literal or a comment counts. |
+| 44 | Manifest file and layout | `<AssemblyName>.cedarpolicies.json`, pretty-printed like the other files: `{"namespace", "policies": [{"name", "kind", "description"?, "statement"}]}`, sorted by name (ordinal). No annotation, no `@id`, in any statement. |
+| 45 | Hand-off to the build task | A fourth constant `CedarFragment.PoliciesJson`, written only when the project has at least one policy. The three other constants are unchanged, so a project without policies has the output of the second slice. The task writes the policies file only when the constant exists, and a present but empty value is an error. |
+| 46 | Task and targets | The rules of the second slice: `GenerateCedarFragment`, `CedarFragmentOutputDirectory`, subfolders, stale file deletion (the targets and the task delete the policies file too), quiet no-op. `CedarActionsAttribute` and `CedarPolicyAttribute` count as Cedar types for the "no CedarFragment" guard. `@(CedarFragmentFile)` includes the policies file. |
+| 47 | Errors suppress everything | Any `CEDAR` error suppresses `CedarFragment.g.cs` and `CedarActionNames.g.cs`. A project with only actions or policies needs `[assembly: CedarNamespace]` (`CEDAR001`) and emits a schema with empty `entityTypes`. |
+| 48 | CI fixtures | The generated policies and actions replace `policies.cedar` and `billing-actions.cedarschema.json`, which are removed. Kept: `identity.cedarschema.json` (with `Group`, the `User` attributes and `memberOfTypes`) and `policies-invalid.cedar` (negative check). New negative check: the generated policies against a schema with `Billing.actions` emptied. |
+
+### Details the third slice fixed
+Actions:
+- An action name is any non-empty string. A whitespace-only value is a valid name, because Cedar allows any string. Names are escaped in the schema and written as verbatim literals in `CedarActionNames.g.cs`.
+- A bad default on `[CedarActions]` is reported once per container, on the attribute argument, with the container name in the message. A bad member value is reported on the member's attribute argument, and a bad field on the field identifier. An action that inherits a bad default gets no extra diagnostic.
+- `Principal = null` or a `typeof` that does not resolve counts as not declared, and the container default applies. A type that is both entity and stub resolves as the entity.
+- A `[CedarActions]` type without a `[CedarAction]` member still counts as a declaration. It needs `[assembly: CedarNamespace]` and emits a schema with empty `actions` and no `CedarActionNames.g.cs`. `CEDAR001` is reported on the first of all Cedar types, action containers and policies by file path and position.
+- `CedarActionNames`: containers and members are sorted by name (ordinal), a C# keyword gets an `@` prefix, and the XML documentation comments hold only identifiers. A container named `CedarActionNames` would not compile and is not guarded.
+- The action models carry no location, so moving a declaration does not regenerate the output.
+
+Builder types:
+- `Policy<TPrincipal, TResource>` is sealed, and the other builder types have internal constructors. `Policy.Has<T>(T)` is generic, so it works on any attribute type. `EntityRef<T>.Id` is public. All builder methods are inert.
+- `When<TContext>` needs the type argument written, because it cannot be inferred from the lambda parameter.
+
+Policies:
+- A getter body, a block-bodied method, a field of type `Policy`, a `static readonly string` and an instance member are `CEDAR009`. A raw policy is a `const string` field only. The chain must start with `Policy.Permit` or `Policy.Forbid` followed by direct `.When` and `.Unless` calls. A scope lambda is one call on its own parameter, and the three scope arguments may be positional or named in any order.
+- `Name = ""` is `CEDAR009` on the argument. `Name = null` falls back to the member name. `Description` is written whenever it is not null, and it is not validated. A `[CedarPolicy]` on an enum member is ignored, and every declarator of a `const` with several declarators is a policy.
+- Layout of the Cedar text: `permit (` or `forbid (`, the principal, action and resource lines indented by four spaces and separated by `,`, `)`, then one `when { expr }` or `unless { expr }` line per call, then `;`. No trailing newline. With an empty namespace the action type is `Action::"name"`.
+- `==` and `!=` need two operands of one kind. Sets, records and the context parameter itself are `CEDAR009`. Relation operands are parenthesized, `!` applies to a parenthesized `has`, same-operator nesting is flattened, and an `||` inside `&&` gets parentheses.
+- Constants are whatever the compiler folds. `string` and `char` become Cedar strings, and `bool`, the integer types and `ulong` up to `long.MaxValue` become `Long`. `null`, `decimal`, `double`, `float`, `DateTime` and other constants are `CEDAR009`. A non-constant static field is `CEDAR009`.
+- An enum member is written with its name or its value. A cast such as `(Color)1` matches the first member with that value, and a value without a member or a `[Flags]` combination is `CEDAR009`. An enum of another assembly works when it has `[CedarEnum]`.
+- `Policy.Has(path)` is written with the last attribute only (`resource.Ship has City`). `Contains` needs a set attribute and an argument of the element kind (string, long, boolean or entity). Which `Contains` method the compiler binds does not matter, and an array needs `using System.Linq;`.
+- Attribute paths use only `[CedarAttribute]` properties declared on the receiver's own type. A `Type =` override is honoured: `decimal`, `datetime`, `duration` and `ipaddr` are `CEDAR009` with the extension name. An attribute whose type has no Cedar mapping is `CEDAR010` next to the `CEDAR002` on its declaration. Members of a primitive, set or extension value are `CEDAR009`.
+- The context is read through the action's own `Context`, else the container default. A condition with three parameters that never reads `c` is fine.
+- Locations: member-shape and empty-text problems on the member identifier, `CEDAR011` on the type argument, `CEDAR012` on the argument expression, `CEDAR010` on the member access and `CEDAR009` on the offending sub-expression. The order inside a policy is the principal scope, the action scope, the resource scope, then the conditions in call order.
+- When the compiler cannot resolve a call because an argument has an error, the translator picks the single candidate with the written number of type arguments, so the policy reports `CEDAR010` or `CEDAR009` next to the compiler error.
+- Not supported in the typed form, all `CEDAR009`: `?.`, `!` (null-forgiving), casts of non-constants, `?:`, `is` patterns, arithmetic on non-constants, lambdas inside conditions, method calls other than `Contains`, `Policy.Has` and `Policy.Entity`, the `.Value` of a nullable struct record and a non-constant entity ID. A project that needs one of these writes raw text.
+- Raw template detection is a case-sensitive ordinal search over the whole text, comments and string literals included. Raw text keeps leading and trailing whitespace. Only CRLF and a lone CR become `\n`.
+- The manifest is sorted ordinally, so `finance-can-read-invoices` sorts after the upper-case names. Policy names are a separate name space from types and actions.
+- A lone surrogate in a string constant and five or more consecutive `!` are not guarded. The Cedar CLI rejects them.
+
+Output and task:
+- `GenerateCedarFragment=false` keeps the behavior of the second slice: the targets do not run, so no file is written and stale files of an earlier build stay. Deleting them would change the behavior for all three files.
+- A present but empty `PoliciesJson` is reported with the other empty-value errors before any file is written. The policies file is logged only when written.
+- The analysis runs inside the `ForAttributeWithMetadataName` transforms. When only another file changes (the namespace, or the representation of an enum), the policy transform runs again and the text follows. An IDE may keep stale policy text until the next full build. This was not tested in an IDE host.
+
+Example, fixtures and documentation:
+- `examples/Oproto.Cedar.Examples/Billing.cs` is one file, so the golden test links it. `Golden/example.*` hold its expected schema, externals, manifest and action constants. `Sources.Invoice` is the example without actions and policies.
+- `validate.sh` checks the generated manifest with `jq` (the five names, one template, no `@`, every statement names `Billing::Action`), joins the statements with `jq -r '[.policies[].statement] | join("\n\n")'`, and merges only the schema and the identity fixture.
+- Negative check 3 names `readInvoice`. The action that the Cedar CLI reports first is not fixed, so the check looks for that name in the output, and the run reported it.
+- `docs/policies/policies.md` shows raw text before the typed form. The order is a presentation choice and can change.
+
+### Still open after the third slice
+- Whether Amazon Verified Permissions accepts annotations in static policies, and `appliesTo` with empty `principalTypes` or `resourceTypes`. The generator writes no annotation, and an empty array for a missing side. The Cedar CLI 4.15.0 accepts both. Verified Permissions has not been used to check them.
+- Policy names across repositories: a collision is an error for the merge tool. Verified Permissions generates policy IDs on creation, so a later deploy step can match a store policy to a policy in code only through the stable name in the manifest.
+- Whether the name is also embedded in the policy text as an annotation. A fallback is the description.
+- Policy templates: a template is emitted as template text with `?principal` and `?resource`. Creating policies linked to a template at runtime is out of scope. The Verified Permissions default is 40 templates per policy store.
+- Action groups and `action in [...]`, and decimal, datetime and ipaddr operands in the typed form.
+- Whether an IDE keeps stale policy text.

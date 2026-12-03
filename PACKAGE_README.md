@@ -4,7 +4,7 @@ Oproto.Cedar lets .NET code be the source of truth for Cedar schema and policies
 
 ## Status
 
-**Pre-release, design in progress.** The schema side works: attributes declare Cedar entity types, and a source generator, shipped inside this package, emits a Cedar JSON schema fragment at build time. Actions, policies and the merge tool are not implemented.
+**Pre-release, design in progress.** The schema side, actions and policies work: attributes declare Cedar entity types, actions and policies, and a source generator, shipped inside this package, emits a Cedar JSON schema fragment and a policy manifest at build time. The merge tool is not implemented.
 
 ## Example
 ```csharp
@@ -20,7 +20,7 @@ public class Invoice
 }
 ```
 
-The build generates `Oproto.Cedar.Generated.CedarFragment` with the constants `Namespace`, `SchemaJson` and `ExternalsJson`, and the build task in the package writes `<AssemblyName>.cedarschema.json` and `<AssemblyName>.cedarexternals.json` to `bin/cedar`. See the [schema documentation](https://github.com/oproto/cedar/blob/main/docs/schema/README.md).
+The build generates `Oproto.Cedar.Generated.CedarFragment` with the constants `Namespace`, `SchemaJson` and `ExternalsJson` (and `PoliciesJson` when the project has policies), and the build task in the package writes `<AssemblyName>.cedarschema.json`, `<AssemblyName>.cedarexternals.json` and `<AssemblyName>.cedarpolicies.json` to `bin/cedar`. Actions are constants marked `[CedarAction]` in a `[CedarActions]` type, and policies are members marked `[CedarPolicy]`, as raw Cedar text or a typed expression. See the [schema documentation](https://github.com/oproto/cedar/blob/main/docs/schema/README.md) and the [actions and policies documentation](https://github.com/oproto/cedar/blob/main/docs/policies/README.md).
 
 ## Requirements
 

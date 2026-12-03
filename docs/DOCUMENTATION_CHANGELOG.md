@@ -48,6 +48,32 @@ Each entry follows this structure:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-12-02]
+### Newly documented: actions
+**Affected pages:** `docs/policies/actions.md`, `docs/policies/README.md`, `docs/schema/README.md`, `docs/getting-started/README.md`, `docs/INDEX.md`, `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md`
+
+- An action is a field with `[CedarAction]` in a type with `[CedarActions]`. Two styles: a `const string` (the value is the Cedar action name) and an enum member (the member name is the Cedar action name).
+- `Principal`, `Resource` and `Context` are defaults on `[CedarActions]` and can be overridden on `[CedarAction]`. The schema `actions` object has `appliesTo` with `principalTypes`, `resourceTypes` and an optional `context`. A missing principal or resource is an empty array.
+- The generator emits `Oproto.Cedar.Generated.CedarActionNames`, an `internal static class` with one nested class per `[CedarActions]` type and one `const string` per action.
+
+### Newly documented: policies and the policy manifest
+**Affected pages:** `docs/policies/policies.md`, `docs/policies/README.md`, `docs/schema/README.md`, `docs/getting-started/README.md`, `docs/INDEX.md`, `README.md`, `PACKAGE_README.md`, `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md`
+
+- A policy is a member with `[CedarPolicy]` (`Name`, `Description`). Raw Cedar text is a `const string`. A raw policy that contains `?principal` or `?resource` is a template.
+- The typed form is a static property or method that returns `Policy`, built with `Policy.Permit` or `Policy.Forbid`, the scopes `Any`, `Is<T>`, `In`, `IsIn<T, TParent>` and `Equals`, `Policy.Entity<T>("id")`, and `When`, `Unless` and `When<TContext>`. The generator translates it to Cedar text. The page lists the expressions that are allowed. Everything else is the error `CEDAR009` and goes to raw text.
+- The build writes `<AssemblyName>.cedarpolicies.json`, a manifest `{namespace, policies: [{name, kind, description?, statement}]}`, and `CedarFragment.PoliciesJson` carries it. Both exist only when the project has a policy. The statements have no annotations.
+- The diagnostics `CEDAR008` to `CEDAR012` are documented in `docs/schema/diagnostics.md`. `CEDAR006` also covers duplicate action names, action container names and policy names, and `CEDAR001` also applies to a project that declares only actions or policies.
+
+### Corrected Behavior: status of actions and policies, and the `actions` object
+**Affected pages:** `docs/design/README.md`, `docs/design/api-draft.md`, `docs/getting-started/README.md`, `docs/README.md`, `docs/schema/README.md`, `README.md`, `PACKAGE_README.md`, `.kiro/steering/product.md`, `.kiro/steering/structure.md`, `.kiro/steering/documentation.md`
+
+- The pages said that actions and policies are not implemented, and that `actions` in the schema is always an empty object. Both are implemented. `actions` has one entry per declared action and is empty only when the project declares none.
+- `CedarFragment` has a fourth constant, `PoliciesJson`, when the project has a policy. The merge tool, target profiles, `TimeOnly` and `Dictionary` are still not implemented.
+
+### Corrected Behavior: `GenerateCedarFragment=false` and stale files
+**Affected pages:** `docs/schema/README.md`, `docs/design/README.md`
+
+- The pages said that `GenerateCedarFragment=false` leaves no stale file. The setting turns the targets off completely, so they neither write nor delete, and files of an earlier build stay. A failed build or a project that lost its Cedar types still leaves no stale file.
+
 ### Newly documented: the build task and the output files
 **Affected pages:** `docs/schema/README.md`, `docs/getting-started/README.md`, `docs/INDEX.md`, `README.md`, `PACKAGE_README.md`, `.kiro/steering/cedar.md`
 - A build task in the `Oproto.Cedar` package writes `<AssemblyName>.cedarschema.json` and `<AssemblyName>.cedarexternals.json` to `bin/cedar/` after every build, with one trailing newline. Only a direct reference to `Oproto.Cedar` gets it.

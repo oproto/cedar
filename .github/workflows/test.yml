@@ -92,9 +92,10 @@ jobs:
           if-no-files-found: warn
 
 
-  # Builds examples/Oproto.Cedar.Examples, reads the schema fragment files that the Oproto.Cedar build task
-  # writes to bin/cedar, merges them with the hand-written owner fixtures in tests/fixtures/cedar and
-  # validates the result with the Cedar CLI, plus two negative checks. All of it is in tests/fixtures/cedar/validate.sh.
+  # Builds examples/Oproto.Cedar.Examples, reads the schema, externals and policy manifest files that the
+  # Oproto.Cedar build task writes to bin/cedar, merges the schema with the hand-written owner fixture in
+  # tests/fixtures/cedar and validates the generated policies against it with the Cedar CLI, plus three negative checks.
+  # All of it is in tests/fixtures/cedar/validate.sh.
   cedar-validation:
     name: Cedar Validation
     runs-on: ubuntu-latest
