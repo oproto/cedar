@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tests/fixtures/cedar/validate.sh` reads the files from `examples/Oproto.Cedar.Examples/bin/cedar` that the build task wrote, instead of running the example.
 - `Oproto.Cedar.Build` is bundled into the `Oproto.Cedar` package. It is still not a package of its own.
 - A class or struct with no `[CedarAttribute]` property that is used as an attribute type is now the error `CEDAR007`. It was an empty inline record before. Mark its properties, set `Type` on the property, or put `[CedarRecord]` on the type to keep an empty record.
+### Fixed
+- **Line endings on Windows**: added a `.gitattributes` that pins LF line endings. Two integration tests compare generated JSON with string literals in the test source, and a Windows checkout turned those literals into CRLF, so the tests failed on `windows-latest`.
 ### Removed
 - `tests/fixtures/cedar/policies.cedar` and `tests/fixtures/cedar/billing-actions.cedarschema.json`, the hand-written policy and action of the Cedar fixture check. The check validates the generated ones now.
 - `CedarPlaceholderAttribute` and its test. The placeholder attribute of the initial scaffold is replaced by the schema attributes.
