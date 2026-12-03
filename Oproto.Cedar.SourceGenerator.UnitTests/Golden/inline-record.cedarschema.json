@@ -1,0 +1,55 @@
+{
+  "Shop": {
+    "entityTypes": {
+      "Order": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "Lines": {
+              "type": "Set",
+              "element": {
+                "type": "Record",
+                "attributes": {
+                  "Quantity": {
+                    "type": "Long"
+                  },
+                  "Sku": {
+                    "type": "String"
+                  }
+                }
+              }
+            },
+            "Number": {
+              "type": "String"
+            },
+            "ShipTo": {
+              "type": "Record",
+              "attributes": {
+                "Street": {
+                  "type": "String"
+                },
+                "Where": {
+                  "type": "Record",
+                  "attributes": {
+                    "Lat": {
+                      "type": "Long"
+                    },
+                    "Lon": {
+                      "type": "Long"
+                    }
+                  },
+                  "required": false
+                },
+                "Zip": {
+                  "type": "String",
+                  "required": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "actions": {}
+  }
+}

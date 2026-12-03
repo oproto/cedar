@@ -1,0 +1,573 @@
+using Microsoft.CodeAnalysis;
+using Oproto.Cedar.SourceGenerator.Diagnostics;
+using Oproto.Cedar.SourceGenerator.Model;
+
+namespace Oproto.Cedar.SourceGenerator.Analysis;
+
+/// <summary>A property that carries <c>[CedarAttribute]</c>, with its attribute data and source position.</summary>
+internal readonly struct ExportedProperty
+{
+    public ExportedProperty(IPropertySymbol symbol, AttributeData data, LocationInfo? location)
+    {
+        Symbol = symbol;
+        Data = data;
+        Location = location;
+    }
+
+    public IPropertySymbol Symbol { get; }
+
+    public AttributeData Data { get; }
+
+    public LocationInfo? Location { get; }
+}
+
+/// <summary>
+/// Maps .NET property types to Cedar types. The mapping is exactly the table "Type mapping" in docs/design/README.md.
+/// The generator does not reference Oproto.Cedar, so every Oproto.Cedar type, including the Ulid type, is matched by name.
+/// </summary>
+internal sealed class TypeMapper
+{
+    public const string CedarAttributeName = "CedarAttributeAttribute";
+    public const string CedarEntityName = "CedarEntityAttribute";
+    public const string CedarRecordName = "CedarRecordAttribute";
+    public const string CedarExternalName = "CedarExternalAttribute";
+    public const string CedarEnumName = "CedarEnumAttribute";
+    public const string CedarNamespaceName = "CedarNamespaceAttribute";
+
+    private const string AttributeNamespace = "Oproto.Cedar";
+
+    // A type can contain itself through a collection (class Node : IEnumerable<Node>) or through an ever-growing
+    // generic (class Box<T> { Box<Box<T>> Inner }). The depth limit ends the mapping instead of overflowing the stack.
+    private const int MaxDepth = 32;
+
+    private readonly IAssemblySymbol _assembly;
+    private readonly List<DiagnosticInfo> _diagnostics;
+
+    // The plain classes that are being expanded into inline records, as fully qualified names. This is the cycle guard.
+    private readonly List<string> _expanding = new List<string>();
+    private int _depth;
+
+    public TypeMapper(IAssemblySymbol assembly, List<DiagnosticInfo> diagnostics)
+    {
+        _assembly = assembly;
+        _diagnostics = diagnostics;
+    }
+
+    // ---- helpers shared with TypeAnalyzer ----------------------------------------------------------------------
+
+    public static bool IsCedarAttribute(AttributeData data, string name) =>
+        data.AttributeClass is { } attributeClass
+        && attributeClass.Name == name
+        && NamespaceName(attributeClass.ContainingNamespace) == AttributeNamespace;
+
+    public static AttributeData? FindAttribute(ISymbol symbol, string name)
+    {
+        foreach (var data in symbol.GetAttributes())
+        {
+            if (IsCedarAttribute(data, name))
+            {
+                return data;
+            }
+        }
+
+        return null;
+    }
+
+    public static string NamespaceName(INamespaceSymbol? symbol)
+    {
+        if (symbol is null || symbol.IsGlobalNamespace)
+        {
+            return string.Empty;
+        }
+
+        var parts = new Stack<string>();
+        for (var current = symbol; current is not null && !current.IsGlobalNamespace; current = current.ContainingNamespace)
+        {
+            parts.Push(current.Name);
+        }
+
+        return string.Join(".", parts);
+    }
+
+    public static string TypeKey(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+    public static string Display(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+
+    /// <summary>The name of the enum member that a constant of an enum type holds, or null when there is none.</summary>
+    public static string? EnumName(TypedConstant constant)
+    {
+        if (constant.Kind != TypedConstantKind.Enum || constant.Type is not INamedTypeSymbol enumType)
+        {
+            return null;
+        }
+
+        foreach (var member in enumType.GetMembers())
+        {
+            if (member is IFieldSymbol { HasConstantValue: true } field && Equals(field.ConstantValue, constant.Value))
+            {
+                return field.Name;
+            }
+        }
+
+        return null;
+    }
+
+    public static string? ReadNamedString(AttributeData data, string name)
+    {
+        foreach (var argument in data.NamedArguments)
+        {
+            if (argument.Key == name && argument.Value.Value is string text)
+            {
+                return text;
+            }
+        }
+
+        return null;
+    }
+
+    public static string? ReadNamedEnum(AttributeData data, string name)
+    {
+        foreach (var argument in data.NamedArguments)
+        {
+            if (argument.Key == name)
+            {
+                return EnumName(argument.Value);
+            }
+        }
+
+        return null;
+    }
+
+    public static string ReadExternalName(AttributeData data) =>
+        data.ConstructorArguments.Length > 0 && data.ConstructorArguments[0].Value is string name ? name : string.Empty;
+
+    /// <summary>
+    /// The instance properties declared on the type itself that carry <c>[CedarAttribute]</c>, in source order.
+    /// Inherited properties are not exported: the opt-in rule applies to the class that declares the property.
+    /// </summary>
+    public static List<ExportedProperty> GetExportedProperties(INamedTypeSymbol type)
+    {
+        var result = new List<ExportedProperty>();
+        foreach (var member in type.GetMembers())
+        {
+            if (member is not IPropertySymbol property || property.IsStatic || property.IsIndexer)
+            {
+                continue;
+            }
+
+            var data = FindAttribute(property, CedarAttributeName);
+            if (data is null)
+            {
+                continue;
+            }
+
+            result.Add(new ExportedProperty(property, data, LocationInfo.From(property.Locations.FirstOrDefault())));
+        }
+
+        result.Sort((left, right) => LocationInfo.Compare(left.Location, right.Location));
+        return result;
+    }
+
+    // ---- reading the attributes of a type -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Maps every <c>[CedarAttribute]</c> property of a type. Problems are added to the diagnostics list given to the constructor.
+    /// </summary>
+    public EquatableArray<AttributeModel> ReadAttributes(INamedTypeSymbol type)
+    {
+        var attributes = new List<AttributeModel>();
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var exported in GetExportedProperties(type))
+        {
+            var property = exported.Symbol;
+            var name = ReadNamedString(exported.Data, "Name") ?? property.Name;
+            if (!names.Add(name))
+            {
+                _diagnostics.Add(DiagnosticInfo.Create(Descriptors.DuplicateName, exported.Location, "Attribute name", name, " in '" + type.Name + "'"));
+                continue;
+            }
+
+            var expression = MapProperty(exported);
+            if (expression is null)
+            {
+                continue;
+            }
+
+            attributes.Add(new AttributeModel(name, expression, IsRequired(exported), exported.Location));
+        }
+
+        return new EquatableArray<AttributeModel>(attributes.ToArray());
+    }
+
+    private CedarTypeExpr? MapProperty(ExportedProperty exported)
+    {
+        // An explicit Type overrides the inferred type and skips the unsupported-type error.
+        var overrideName = ReadNamedEnum(exported.Data, "Type");
+        if (overrideName is not null && overrideName != "Inferred")
+        {
+            var overridden = FromOverride(overrideName);
+            if (overridden is not null)
+            {
+                return overridden;
+            }
+        }
+
+        var outcome = Map(exported.Symbol.Type);
+        if (outcome.Type is not null)
+        {
+            return outcome.Type;
+        }
+
+        if (outcome.MissingEnumRepresentation)
+        {
+            _diagnostics.Add(DiagnosticInfo.Create(Descriptors.EnumRepresentationMissing, exported.Location, outcome.Detail, exported.Symbol.Name));
+        }
+        else if (outcome.NoCedarProperties)
+        {
+            _diagnostics.Add(DiagnosticInfo.Create(Descriptors.NoCedarProperties, exported.Location, exported.Symbol.Name, outcome.Detail));
+        }
+        else
+        {
+            _diagnostics.Add(DiagnosticInfo.Create(Descriptors.UnsupportedType, exported.Location, exported.Symbol.Name, outcome.Detail));
+        }
+
+        return null;
+    }
+
+    private static CedarTypeExpr? FromOverride(string name)
+    {
+        switch (name)
+        {
+            case "String":
+                return new PrimitiveTypeExpr("String");
+            case "Long":
+                return new PrimitiveTypeExpr("Long");
+            case "Boolean":
+                return new PrimitiveTypeExpr("Boolean");
+            case "Decimal":
+                return new ExtensionTypeExpr("decimal");
+            case "Datetime":
+                return new ExtensionTypeExpr("datetime");
+            case "Duration":
+                return new ExtensionTypeExpr("duration");
+            case "IpAddr":
+                return new ExtensionTypeExpr("ipaddr");
+            default:
+                return null;
+        }
+    }
+
+    // A nullable property is optional unless Presence says otherwise.
+    private static bool IsRequired(ExportedProperty exported)
+    {
+        var presence = ReadNamedEnum(exported.Data, "Presence");
+        if (presence == "Required")
+        {
+            return true;
+        }
+
+        if (presence == "Optional")
+        {
+            return false;
+        }
+
+        var type = exported.Symbol.Type;
+        var nullable = type.NullableAnnotation == NullableAnnotation.Annotated
+            || type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+        return !nullable;
+    }
+
+    // ---- the type mapping table ---------------------------------------------------------------------------------
+
+    private MapOutcome Map(ITypeSymbol type)
+    {
+        if (_depth >= MaxDepth)
+        {
+            return MapOutcome.Unsupported(type, "is nested too deeply, or contains itself");
+        }
+
+        _depth++;
+        try
+        {
+            return MapCore(type);
+        }
+        finally
+        {
+            _depth--;
+        }
+    }
+
+    private MapOutcome MapCore(ITypeSymbol type)
+    {
+        type = Unwrap(type);
+        if (type.TypeKind == TypeKind.Error)
+        {
+            return MapOutcome.Unsupported(type, "could not be resolved");
+        }
+
+        if (type is IArrayTypeSymbol array)
+        {
+            return array.Rank == 1
+                ? MapSet(array.ElementType)
+                : MapOutcome.Unsupported(type, "is a multidimensional array, which is not supported");
+        }
+
+        if (type.TypeKind == TypeKind.Enum)
+        {
+            return MapEnum(type);
+        }
+
+        switch (type.SpecialType)
+        {
+            case SpecialType.System_String:
+            case SpecialType.System_Char:
+                return MapOutcome.Ok(new PrimitiveTypeExpr("String"));
+            case SpecialType.System_Boolean:
+                return MapOutcome.Ok(new PrimitiveTypeExpr("Boolean"));
+            case SpecialType.System_Int32:
+            case SpecialType.System_Int64:
+            case SpecialType.System_Int16:
+            case SpecialType.System_Byte:
+            case SpecialType.System_UInt32:
+                return MapOutcome.Ok(new PrimitiveTypeExpr("Long"));
+            case SpecialType.System_UInt64:
+                return MapOutcome.Unsupported(type, "is not supported because it can overflow Long");
+            case SpecialType.System_Single:
+            case SpecialType.System_Double:
+                return MapOutcome.Unsupported(type, "is not supported because Cedar has no floating point type");
+            case SpecialType.System_Decimal:
+                return MapOutcome.Ok(new ExtensionTypeExpr("decimal"));
+            case SpecialType.System_DateTime:
+                return MapOutcome.Ok(new ExtensionTypeExpr("datetime"));
+        }
+
+        if (type.ContainingType is null)
+        {
+            var ns = NamespaceName(type.ContainingNamespace);
+            var fullName = ns.Length == 0 ? type.Name : ns + "." + type.Name;
+            switch (fullName)
+            {
+                // Ulid is matched by name, like the Oproto.FluentDynamoDb generator does, so there is no package dependency.
+                case "Ulid":
+                case "System.Ulid":
+                case "System.Guid":
+                    return MapOutcome.Ok(new PrimitiveTypeExpr("String"));
+                case "System.DateTimeOffset":
+                case "System.DateOnly":
+                    return MapOutcome.Ok(new ExtensionTypeExpr("datetime"));
+                case "System.TimeSpan":
+                    return MapOutcome.Ok(new ExtensionTypeExpr("duration"));
+                case "System.Net.IPAddress":
+                    return MapOutcome.Ok(new ExtensionTypeExpr("ipaddr"));
+            }
+        }
+
+        if (type is INamedTypeSymbol named)
+        {
+            var cedarType = MapCedarType(named);
+            if (cedarType is not null)
+            {
+                return cedarType.Value;
+            }
+
+            if (IsDictionary(named))
+            {
+                return MapOutcome.Unsupported(type, "is a dictionary, which is not supported");
+            }
+
+            var element = FindElementType(named, out var ambiguous);
+            if (ambiguous)
+            {
+                return MapOutcome.Unsupported(type, "implements IEnumerable<T> for more than one T");
+            }
+
+            if (element is not null)
+            {
+                return MapSet(element);
+            }
+
+            if (IsLocal(named) && (named.TypeKind == TypeKind.Class || named.TypeKind == TypeKind.Struct))
+            {
+                return MapInlineRecord(named);
+            }
+        }
+
+        return MapOutcome.Unsupported(type, "is not in the type mapping table");
+    }
+
+    private static ITypeSymbol Unwrap(ITypeSymbol type)
+    {
+        if (type is INamedTypeSymbol named
+            && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            && named.TypeArguments.Length == 1)
+        {
+            return named.TypeArguments[0];
+        }
+
+        return type;
+    }
+
+    private MapOutcome MapSet(ITypeSymbol element)
+    {
+        var inner = Map(element);
+        return inner.Type is null ? inner : MapOutcome.Ok(new SetTypeExpr(inner.Type));
+    }
+
+    private static MapOutcome MapEnum(ITypeSymbol type)
+    {
+        var data = FindAttribute(type, CedarEnumName);
+        if (data is not null && data.ConstructorArguments.Length == 1)
+        {
+            var representation = EnumName(data.ConstructorArguments[0]);
+            if (representation == "String")
+            {
+                return MapOutcome.Ok(new PrimitiveTypeExpr("String"));
+            }
+
+            if (representation == "Long")
+            {
+                return MapOutcome.Ok(new PrimitiveTypeExpr("Long"));
+            }
+        }
+
+        return MapOutcome.MissingEnum(type);
+    }
+
+    // A type that carries a Cedar attribute: an entity or stub becomes an Entity reference, a record a common type reference.
+    private MapOutcome? MapCedarType(INamedTypeSymbol type)
+    {
+        var entity = FindAttribute(type, CedarEntityName);
+        var external = entity is null ? FindAttribute(type, CedarExternalName) : null;
+        var record = entity is null && external is null ? FindAttribute(type, CedarRecordName) : null;
+        if (entity is null && external is null && record is null)
+        {
+            return null;
+        }
+
+        if (!IsLocal(type))
+        {
+            return MapOutcome.Unsupported(type, "is a Cedar type of another assembly, and Cedar attributes of referenced assemblies are not read");
+        }
+
+        if (entity is not null)
+        {
+            return MapOutcome.Ok(new EntityRefExpr(type.Name, true));
+        }
+
+        if (external is not null)
+        {
+            return MapOutcome.Ok(new EntityRefExpr(ReadExternalName(external), false));
+        }
+
+        return MapOutcome.Ok(new CommonRefExpr(type.Name));
+    }
+
+    // Any other class or struct of this project becomes an inline record of its [CedarAttribute] properties.
+    // A type without such a property is an error (CEDAR007): [CedarRecord] is the way to declare an empty record.
+    private MapOutcome MapInlineRecord(INamedTypeSymbol type)
+    {
+        if (GetExportedProperties(type).Count == 0)
+        {
+            return MapOutcome.NoProperties(type);
+        }
+        var key = TypeKey(type);
+        if (_expanding.Contains(key))
+        {
+            return MapOutcome.Unsupported(type, "contains itself, and a record cannot be recursive");
+        }
+
+        _expanding.Add(key);
+        try
+        {
+            return MapOutcome.Ok(new RecordTypeExpr(ReadAttributes(type)));
+        }
+        finally
+        {
+            _expanding.RemoveAt(_expanding.Count - 1);
+        }
+    }
+
+    // Only types declared in the current compilation count as local entities, records and stubs.
+    private bool IsLocal(INamedTypeSymbol type) => SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _assembly);
+
+    private static bool IsDictionary(INamedTypeSymbol type)
+    {
+        if (IsDictionaryInterface(type))
+        {
+            return true;
+        }
+
+        foreach (var contract in type.AllInterfaces)
+        {
+            if (IsDictionaryInterface(contract))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsDictionaryInterface(INamedTypeSymbol type) =>
+        type.IsGenericType
+        && type.ContainingType is null
+        && (type.Name == "IDictionary" || type.Name == "IReadOnlyDictionary")
+        && NamespaceName(type.ContainingNamespace) == "System.Collections.Generic";
+
+    private static bool IsEnumerableOfT(INamedTypeSymbol type) =>
+        type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T;
+
+    // The T of IEnumerable<T> for the type itself or one of its interfaces. More than one distinct T is ambiguous.
+    private static ITypeSymbol? FindElementType(INamedTypeSymbol type, out bool ambiguous)
+    {
+        ambiguous = false;
+        ITypeSymbol? element = null;
+        if (IsEnumerableOfT(type))
+        {
+            element = type.TypeArguments[0];
+        }
+
+        foreach (var contract in type.AllInterfaces)
+        {
+            if (!IsEnumerableOfT(contract))
+            {
+                continue;
+            }
+
+            var argument = contract.TypeArguments[0];
+            if (element is null)
+            {
+                element = argument;
+            }
+            else if (!SymbolEqualityComparer.Default.Equals(element, argument))
+            {
+                ambiguous = true;
+            }
+        }
+
+        return element;
+    }
+
+    /// <summary>The result of mapping one type: a Cedar type, or the reason it has none.</summary>
+    private readonly struct MapOutcome
+    {
+        private MapOutcome(CedarTypeExpr? type, bool missingEnumRepresentation, bool noCedarProperties, string detail)
+        {
+            Type = type;
+            MissingEnumRepresentation = missingEnumRepresentation;
+            NoCedarProperties = noCedarProperties;
+            Detail = detail;
+        }
+        public CedarTypeExpr? Type { get; }
+        public bool MissingEnumRepresentation { get; }
+        public bool NoCedarProperties { get; }
+        /// <summary>For an unsupported type the reason, for a missing enum representation or a type without Cedar properties the type name.</summary>
+        public string Detail { get; }
+        public static MapOutcome Ok(CedarTypeExpr type) => new MapOutcome(type, false, false, string.Empty);
+
+        public static MapOutcome Unsupported(ITypeSymbol type, string reason) => new MapOutcome(null, false, false, "'" + Display(type) + "' " + reason);
+
+        public static MapOutcome MissingEnum(ITypeSymbol type) => new MapOutcome(null, true, false, Display(type));
+        public static MapOutcome NoProperties(ITypeSymbol type) => new MapOutcome(null, false, true, Display(type));
+    }
+}

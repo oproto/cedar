@@ -20,10 +20,8 @@ A type-only block:
 ```csharp
 using Oproto.Cedar;
 
-[CedarPlaceholder]
-public class Widget
-{
-}
+[CedarEnum(CedarEnumRepresentation.String)]
+public enum WidgetKind { A }
 ```
 
 A members-only block:

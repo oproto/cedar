@@ -1,0 +1,119 @@
+---
+title: "External References"
+category: "schema"
+order: 13
+keywords: ["MemberOf", "CedarExternal", "stub", "external types", "cedarexternals.json", "merge", "jq"]
+---
+[Documentation](../README.md) > [Cedar Schema](README.md) > External References
+# External References
+A project often needs a type that another project defines, for example `Identity::Tenant` as the parent of an invoice. The generator emits a reference to that type and never a definition. The owner's build defines it.
+
+## `MemberOf` is declared on the child
+`MemberOf` on `[CedarEntity]` becomes `memberOfTypes` of the child. The parent knows nothing about its children, and it does not have to exist as a C# type in the project. `MemberOf` takes a single parent. It accepts two forms.
+
+### A stub class
+`[CedarExternal("Identity::Tenant")]` marks an empty marker class that names a type defined elsewhere. `MemberOf = typeof(TenantRef)` points at it.
+
+```csharp
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarExternal("Identity::Tenant")]
+public sealed class TenantRef;
+
+[CedarEntity(MemberOf = typeof(TenantRef))]
+public class Invoice
+{
+    [CedarAttribute] public string Number { get; set; } = "";
+}
+```
+
+The schema gets `"memberOfTypes": ["Identity::Tenant"]` on `Billing::Invoice` and no `Identity::Tenant` entry. A `typeof(...)` can also name a local `[CedarEntity]`. The name of a stub is used as written. The generator does not check it.
+
+### A string
+The escape hatch is the fully qualified name as a string: at least two segments separated by `::`, and each segment a C# style identifier. Anything else is [CEDAR005](diagnostics.md#cedar005).
+
+```csharp
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarEntity(MemberOf = "Identity::Tenant")]
+public class Invoice
+{
+    [CedarAttribute] public string Number { get; set; } = "";
+}
+```
+
+`typeof(...)` of a Cedar type in a referenced assembly is also CEDAR005. The generator does not read Cedar attributes of other assemblies, except `[CedarEnum]`. A stub is the way to name such a type.
+
+## A stub with a shape
+A stub can declare properties with `[CedarAttribute]`. They describe what this project relies on. The stub is still a reference, so it never conflicts with the owner, and different projects can stub different subsets of one type. The merge tool is meant to check each property against the owner's definition (name, type and presence). That tool is not implemented.
+
+```csharp
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarExternal("Identity::Tenant")]
+public sealed class TenantRef
+{
+    [CedarAttribute] public string Plan { get; set; } = "";
+}
+
+[CedarEntity(MemberOf = typeof(TenantRef))]
+public class Invoice
+{
+    [CedarAttribute] public string Number { get; set; } = "";
+}
+```
+
+## Entity-valued attributes
+A property typed as a stub or as a local entity is an `Entity` reference. The attribute has no string form, so a type name written as text works for `MemberOf` only.
+
+```csharp
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarExternal("Identity::User")]
+public sealed class UserRef;
+
+[CedarEntity]
+public class Invoice
+{
+    [CedarAttribute] public UserRef Owner { get; set; } = new();   // {"type": "Entity", "name": "Identity::User"}
+}
+```
+
+## The externals file
+`ExternalsJson` lists every reference of the project, one entry per stub plus one per distinct `MemberOf` string that no stub names. `attributes` appears only when the stub declares properties. Entries are sorted by name.
+
+```json
+{
+  "namespace": "Billing",
+  "externalTypes": [
+    {
+      "name": "Identity::Tenant",
+      "attributes": {
+        "Plan": {
+          "type": "String"
+        }
+      }
+    }
+  ]
+}
+```
+
+A project with only stubs and a namespace emits a schema with empty `entityTypes`. It contributes nothing to the merged schema.
+
+## Until the merge tool exists
+The merge tool is a placeholder. Until it is written, a reference stays unresolved in the fragment, and `cedar validate` reports `failed to resolve type: Identity::Tenant`. A deep merge with `jq` stands in for the tool when all fragments use different or equal top-level namespace keys:
+
+```bash
+jq -s '.[0] * .[1]' Billing.cedarschema.json Identity.cedarschema.json > merged.cedarschema.json
+cedar validate --schema merged.cedarschema.json --schema-format json --policies policies.cedar
+```
+
+This merge does not check conflicts. Two fragments that define one type differently overwrite each other silently, which the real merge rules do not allow. `tests/fixtures/cedar/validate.sh` runs this check for the example.

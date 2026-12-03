@@ -22,7 +22,7 @@ The project is pre-release and the design is in progress. Please open an issue t
 - **Git**
   - Verify installation: `git --version`
 - **Rust and cargo** (optional)
-  - Only needed to run the Cedar CLI locally, which CI uses to validate a hand-written Cedar fixture.
+  - Only needed to run the Cedar CLI locally, which CI uses to validate the schema that the generator emits (`tests/fixtures/cedar/validate.sh`, which also needs `jq` and the .NET SDK).
   - Install the pinned version with `cargo install cedar-policy-cli --version "=<version>" --locked`. The pinned version is `CEDAR_CLI_VERSION` in `.github/workflows/test.yml`.
 - **IDE** (recommended): Visual Studio, JetBrains Rider or Visual Studio Code with the C# extension
 
@@ -78,7 +78,7 @@ dotnet test
 dotnet test Oproto.Cedar.UnitTests
 ```
 
-`tools/docs-validate.Tests` is not part of the solution. Run it with `dotnet test tools/docs-validate.Tests -c Release`.
+`Oproto.Cedar.IntegrationTests` packs `Oproto.Cedar` and builds small sample projects against it to test the build task (about 25 seconds). `tools/docs-validate.Tests` is not part of the solution. Run it with `dotnet test tools/docs-validate.Tests -c Release`.
 
 ## Development Workflow
 
@@ -249,7 +249,7 @@ The libraries are AOT and trimmer compatible because AWS Lambda is a target. Whe
 - Tests use [xunit](https://xunit.net/) with [AwesomeAssertions](https://awesomeassertions.org/).
 - Each library project has a test project named `<Project>.UnitTests`, for example `Oproto.Cedar.UnitTests`.
 - Coverage is collected with coverlet (`dotnet test --collect:"XPlat Code Coverage"`). Focus on critical paths rather than the percentage.
-- CI also runs a Cedar validation job that validates a hand-written fixture in `tests/fixtures/cedar` with the Cedar CLI. It will be pointed at generated output once the generator exists.
+- CI also runs a Cedar validation job that builds `examples/Oproto.Cedar.Examples` and validates the schema that the generator emits with the Cedar CLI, merged with hand-written owner fixtures in `tests/fixtures/cedar`. Run it locally with `bash tests/fixtures/cedar/validate.sh`.
 
 ## Release Process
 

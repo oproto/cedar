@@ -35,6 +35,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "examples", "examples", "{B3
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Oproto.Cedar.Examples", "examples\Oproto.Cedar.Examples\Oproto.Cedar.Examples.csproj", "{0DE8C897-7DF5-4899-B062-6BD07D38A271}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Oproto.Cedar.IntegrationTests", "Oproto.Cedar.IntegrationTests\Oproto.Cedar.IntegrationTests.csproj", "{D4C6478D-F2F2-48A7-A089-171E7582C00C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -225,6 +227,18 @@ Global
 		{0DE8C897-7DF5-4899-B062-6BD07D38A271}.Release|x64.Build.0 = Release|Any CPU
 		{0DE8C897-7DF5-4899-B062-6BD07D38A271}.Release|x86.ActiveCfg = Release|Any CPU
 		{0DE8C897-7DF5-4899-B062-6BD07D38A271}.Release|x86.Build.0 = Release|Any CPU
+		{D4C6478D-F2F2-48A7-A089-171E7582C00C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D4C6478D-F2F2-48A7-A089-171E7582C00C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D4C6478D-F2F2-48A7-A089-171E7582C00C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{D4C6478D-F2F2-48A7-A089-171E7582C00C}.Debug|x64.Build.0 = Debug|Any CPU
+		{D4C6478D-F2F2-48A7-A089-171E7582C00C}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{D4C6478D-F2F2-48A7-A089-171E7582C00C}.Debug|x86.Build.0 = Debug|Any CPU
+		{D4C6478D-F2F2-48A7-A089-171E7582C00C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D4C6478D-F2F2-48A7-A089-171E7582C00C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D4C6478D-F2F2-48A7-A089-171E7582C00C}.Release|x64.ActiveCfg = Release|Any CPU
+		{D4C6478D-F2F2-48A7-A089-171E7582C00C}.Release|x64.Build.0 = Release|Any CPU
+		{D4C6478D-F2F2-48A7-A089-171E7582C00C}.Release|x86.ActiveCfg = Release|Any CPU
+		{D4C6478D-F2F2-48A7-A089-171E7582C00C}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

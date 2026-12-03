@@ -92,8 +92,9 @@ jobs:
           if-no-files-found: warn
 
 
-  # This slot validates the hand-written fixture in tests/fixtures/cedar today.
-  # It will be pointed at generated schemas and policies once the generator exists.
+  # Builds examples/Oproto.Cedar.Examples, reads the schema fragment files that the Oproto.Cedar build task
+  # writes to bin/cedar, merges them with the hand-written owner fixtures in tests/fixtures/cedar and
+  # validates the result with the Cedar CLI, plus two negative checks. All of it is in tests/fixtures/cedar/validate.sh.
   cedar-validation:
     name: Cedar Validation
     runs-on: ubuntu-latest
@@ -104,6 +105,11 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Check cargo
         run: cargo --version
@@ -122,12 +128,8 @@ jobs:
       - name: Show Cedar CLI version
         run: cedar --version
 
-      - name: Validate Cedar fixture
-        run: |
-          cedar validate \
-            --schema tests/fixtures/cedar/schema.cedarschema.json \
-            --schema-format json \
-            --policies tests/fixtures/cedar/policies.cedar
+      - name: Build the example and validate the schema that the build task wrote
+        run: bash tests/fixtures/cedar/validate.sh
 
   test-summary:
     name: Test Summary

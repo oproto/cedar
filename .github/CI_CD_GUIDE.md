@@ -29,13 +29,14 @@ All workflows use .NET 10 (`10.0.x`). Builds use `/maxcpucount:1`, because the p
 
 ## Cedar Validation
 
-The `cedar-validation` job in `test.yml` builds the Cedar CLI and validates the sample in `tests/fixtures/cedar`.
+The `cedar-validation` job in `test.yml` builds the Cedar CLI and validates the schema that the source generator emits for `examples/Oproto.Cedar.Examples`.
 
 1. `cargo install cedar-policy-cli --version "=$CEDAR_CLI_VERSION" --locked` builds the CLI. `CEDAR_CLI_VERSION` is set in the job's `env`.
 2. `actions/cache` keeps `~/.cargo/bin/cedar` under the key `cedar-cli-<os>-<version>`, so the build only runs on a cache miss.
-3. `cedar validate --schema tests/fixtures/cedar/schema.cedarschema.json --schema-format json --policies tests/fixtures/cedar/policies.cedar` must exit 0.
+3. `actions/setup-dotnet` installs the .NET SDK, because the script builds the example.
+4. `bash tests/fixtures/cedar/validate.sh` builds the example, reads the schema fragment and the externals file that the build task wrote to `examples/Oproto.Cedar.Examples/bin/cedar`, merges the fragment with the hand-written `identity.cedarschema.json` and `billing-actions.cedarschema.json` (`jq` stands in for the merge tool) and runs `cedar validate` against `policies.cedar`. It must exit 0. Two negative checks must fail as expected: the generated schema without the identity schema (exit code 1, names `Identity::Tenant`) and `policies-invalid.cedar` (exit code 3).
 
-The fixture is hand-written and proves that the job runs. It says nothing about the future design. Once the generator exists, the job will be pointed at generated schemas and policies.
+The identity schema, the action and the policies are hand-written because the generator emits neither actions nor policies.
 
 To bump the CLI, change `CEDAR_CLI_VERSION`, run the command above locally with the same version, and update the pin listed in [PLACEHOLDERS.md](../PLACEHOLDERS.md) if it changes.
 
@@ -89,13 +90,10 @@ dotnet sln Oproto.Cedar.sln list | tr -d '\r' | tr '\\' '/' \
 
 ```bash
 cargo install cedar-policy-cli --version "=4.15.0" --locked
-cedar validate \
-  --schema tests/fixtures/cedar/schema.cedarschema.json \
-  --schema-format json \
-  --policies tests/fixtures/cedar/policies.cedar
+bash tests/fixtures/cedar/validate.sh
 ```
 
-Use the version from `CEDAR_CLI_VERSION` in `test.yml`. `cargo` comes from [rustup](https://rustup.rs/).
+The script needs `cedar`, `jq` and the .NET SDK. Use the version from `CEDAR_CLI_VERSION` in `test.yml`. `cargo` comes from [rustup](https://rustup.rs/).
 
 ### Prerequisites
 

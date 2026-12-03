@@ -119,7 +119,7 @@ public class SnippetCompilerTests
     [Fact]
     public void StrictUsings_RejectsSnippetsThatRelyOnLibraryNamespaces()
     {
-        var md = "```csharp\n[CedarPlaceholder]\npublic class Thing\n{\n}\n```\n";
+        var md = "```csharp\n[CedarEnum(CedarEnumRepresentation.String)]\npublic enum WidgetKind { A }\n```\n";
         var blocks = FenceExtractor.Extract("strict.md", md);
         var lenient = new SnippetCompiler(TestPaths.Harness, new CompileOptions()).Run(blocks);
         var strict = new SnippetCompiler(TestPaths.Harness, new CompileOptions { StrictUsings = true }).Run(blocks);
@@ -158,6 +158,32 @@ public class SnippetCompilerTests
     public void StatementsAfterTypeDeclarations_AreAccepted()
     {
         var md = "```csharp\npublic class Gadget\n{\n    public string GadgetId { get; set; } = \"\";\n}\n\nvar g = new Gadget { GadgetId = \"g-1\" };\n```\n";
+        var result = CompileInline(md).Single();
+        Assert.True(result.Status == "pass", Describe(result));
+    }
+
+    [Fact]
+    public void CedarEntityWithoutNamespace_FailsWithCauseGenerator()
+    {
+        var md = "```csharp\nusing Oproto.Cedar;\n\n[CedarEntity]\npublic class Invoice\n{\n    [CedarAttribute] public string Number { get; set; } = \"\";\n}\n```\n";
+        var result = CompileInline(md).Single();
+        Assert.Equal("fail", result.Status);
+        Assert.Equal("generator", result.Cause);
+        Assert.Contains(result.Diagnostics, d => d.Id == "CEDAR001");
+    }
+
+    [Fact]
+    public void CedarEntityWithItsOwnNamespace_Compiles()
+    {
+        var md = "```csharp\nusing Oproto.Cedar;\n\n[assembly: CedarNamespace(\"Docs\")]\n\n[CedarEntity]\npublic class Invoice\n{\n    [CedarAttribute] public string Number { get; set; } = \"\";\n}\n```\n";
+        var result = CompileInline(md).Single();
+        Assert.True(result.Status == "pass", Describe(result));
+    }
+
+    [Fact]
+    public void UlidProperty_CompilesAgainstTheFixtureStandIn()
+    {
+        var md = "```csharp\nusing Oproto.Cedar;\n\n[assembly: CedarNamespace(\"Docs\")]\n\n[CedarEntity]\npublic class Invoice\n{\n    [CedarAttribute] public Ulid Id { get; set; }\n}\n```\n";
         var result = CompileInline(md).Single();
         Assert.True(result.Status == "pass", Describe(result));
     }

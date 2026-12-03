@@ -1,0 +1,13 @@
+{
+  "namespace": "Billing",
+  "externalTypes": [
+    {
+      "name": "Identity::Tenant",
+      "attributes": {
+        "Plan": {
+          "type": "String"
+        }
+      }
+    }
+  ]
+}

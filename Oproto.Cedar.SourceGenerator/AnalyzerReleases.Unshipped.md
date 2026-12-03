@@ -1,0 +1,13 @@
+; Unshipped analyzer releases
+; https://github.com/dotnet/roslyn-analyzers/blob/main/src/Microsoft.CodeAnalysis.Analyzers/ReleaseTrackingAnalyzers.Help.md
+
+### New Rules
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+CEDAR001 | Oproto.Cedar | Error | Cedar namespace is missing
+CEDAR002 | Oproto.Cedar | Error | Attribute type has no Cedar mapping
+CEDAR003 | Oproto.Cedar | Error | Enum representation is missing
+CEDAR004 | Oproto.Cedar | Error | Property does not match the linked model
+CEDAR005 | Oproto.Cedar | Error | MemberOf is not a valid parent type
+CEDAR006 | Oproto.Cedar | Error | Cedar name is declared more than once
+CEDAR007 | Oproto.Cedar | Error | Attribute type has no Cedar properties

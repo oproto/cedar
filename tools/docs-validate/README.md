@@ -26,7 +26,7 @@ The repository's `banned-patterns.json` has no rules and the three allowlists ar
 
 `docs/DOCUMENTATION_CHANGELOG.md` is not compiled (same exemption as in `banned`). Its Before/After entries quote wrong code and code fragments on purpose, and the repository's documentation rules require a new entry for every correction.
 
-A block fails on any error from the compiler or the generator (a crash such as `CS8785`, or an error inside a generated `*.g.cs`). The generator is a placeholder today and reports no diagnostics. Warnings are ignored.
+A block fails on any error from the compiler or the generator (a crash such as `CS8785`, or an error inside a generated `*.g.cs`). The generator reports `CEDAR001` to `CEDAR007` as errors, and they fail a block with the cause `generator`. Generator diagnostics are not tied to the snippet syntax tree, so the failure line is the first line of the block. The snippet assembly is separate from the fixture assembly, so a block that declares Cedar types needs its own `[assembly: CedarNamespace("...")]`, otherwise it fails with `CEDAR001`. Warnings are ignored.
 
 Fragments are wrapped automatically. The block is parsed as a file (usings, types, namespaces, top-level statements). Statements, including `await`, move into an async method of a wrapper class. If that does not parse, the block is retried as class members. If that fails too, the block is a `syntax` failure. `#line` directives map every diagnostic back to `file.md:line`.
 
@@ -126,7 +126,7 @@ Use `skip` for a block that cannot be valid C# on purpose. Do not use it to hide
 
 Fixtures live in `tools/docs-validate/Fixtures/<name>/*.cs`. Each one is compiled once at startup, with the source generator, into an in-memory assembly in the namespace `DocsHarness`. Every snippet is then compiled in its own small compilation that references that assembly. That keeps a type a snippet declares from colliding with a type of the harness.
 
-There is one fixture, `default`. Its only file is `Prelude.cs`, which declares an empty `PreludeBase`. A fixture needs at least one `.cs` file, so there is no `Entities.cs`.
+There is one fixture, `default`. `Prelude.cs` declares an empty `PreludeBase`. `Ulid.cs` declares `System.Ulid`, an empty struct that stands in for the Ulid NuGet type, so a snippet can show a `Ulid` property. The generator maps `Ulid` by type name and has no package dependency.
 
 A fixture replaces the default fixture. It is not added to it. To add a fixture, create `Fixtures/<name>/` with a `Prelude.cs` that defines `PreludeBase` (copy the one from `default`) and any sample types, then run `harness --check`. Reference it with `fixture=<name>`.
 

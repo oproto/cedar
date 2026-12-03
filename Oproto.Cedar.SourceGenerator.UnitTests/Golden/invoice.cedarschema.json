@@ -1,0 +1,57 @@
+{
+  "Billing": {
+    "commonTypes": {
+      "BillingAddress": {
+        "type": "Record",
+        "attributes": {
+          "City": {
+            "type": "String"
+          },
+          "Country": {
+            "type": "String"
+          }
+        }
+      }
+    },
+    "entityTypes": {
+      "Invoice": {
+        "memberOfTypes": [
+          "Identity::Tenant"
+        ],
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "BillTo": {
+              "type": "Billing::BillingAddress"
+            },
+            "DueDate": {
+              "type": "Extension",
+              "name": "datetime"
+            },
+            "Id": {
+              "type": "String"
+            },
+            "Notes": {
+              "type": "String",
+              "required": false
+            },
+            "Status": {
+              "type": "String"
+            },
+            "Tags": {
+              "type": "Set",
+              "element": {
+                "type": "String"
+              }
+            },
+            "Total": {
+              "type": "Extension",
+              "name": "decimal"
+            }
+          }
+        }
+      }
+    },
+    "actions": {}
+  }
+}

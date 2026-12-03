@@ -12,5 +12,7 @@
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Microsoft.Build.Utilities.Core" PrivateAssets="all" />
+        <!-- Reads the compiled assembly. It is part of the .NET shared framework and of MSBuild, so it is not shipped. -->
+        <PackageReference Include="System.Reflection.Metadata" PrivateAssets="all" />
     </ItemGroup>
 </Project>

@@ -15,17 +15,17 @@ Unlike the open-api project from the same maintainers, it is not for tagging API
 
 **Pre-release, design in progress. Nothing is published to NuGet yet.**
 
-The repository currently contains a project skeleton that builds, tests and packs. How schema and policies are declared in code is still being designed, so there is no usable API yet. See the [roadmap](docs/ROADMAP.md) for deferred work.
+The schema side works: attributes declare Cedar entity types, and a source generator emits a Cedar JSON schema fragment and a file of external references at build time. The fragment is validated with the Cedar CLI in CI. Actions, policies, the merge tool and the other items in [Design Decisions](docs/design/README.md) are not implemented. See the [roadmap](docs/ROADMAP.md) for deferred work.
 
 ## Projects
 
-All project descriptions below are placeholders until the design settles.
+The projects marked "Placeholder." have no design yet.
 
 | Project | Packaged | Description |
 |---------|----------|-------------|
-| `Oproto.Cedar` | Yes | Core library. Placeholder. |
-| `Oproto.Cedar.SourceGenerator` | Inside `Oproto.Cedar` | Roslyn incremental source generator that will emit Cedar fragments at build time. Placeholder. |
-| `Oproto.Cedar.Build` | No | MSBuild task project. Placeholder. |
+| `Oproto.Cedar` | Yes | Core library with the attributes that declare Cedar schema (`CedarNamespace`, `CedarEntity`, `CedarAttribute`, `CedarEnum`, `CedarRecord`, `CedarExternal`). |
+| `Oproto.Cedar.SourceGenerator` | Inside `Oproto.Cedar` | Roslyn incremental source generator that emits the Cedar schema fragment and the external references at build time, and reports `CEDAR001` to `CEDAR007`. |
+| `Oproto.Cedar.Build` | Inside `Oproto.Cedar` | MSBuild task that writes `<AssemblyName>.cedarschema.json` and `<AssemblyName>.cedarexternals.json` to `bin/cedar` after every build. |
 | `Oproto.Cedar.Merge` | Yes | Library for merging fragments from several repositories. Placeholder. |
 | `Oproto.Cedar.Merge.Tool` | Yes | Command-line tool around the merge library. Placeholder. |
 | `Oproto.Cedar.Merge.Cdk` | Yes | AWS CDK construct for running the merge in AWS. Placeholder. |
@@ -33,7 +33,7 @@ All project descriptions below are placeholders until the design settles.
 
 ## Getting Started
 
-Nothing is installable yet. To build from source you need the [.NET 10 SDK](https://dotnet.microsoft.com/download):
+Nothing is installable yet. See [Getting Started](docs/getting-started/README.md) for a first declaration. To build from source you need the [.NET 10 SDK](https://dotnet.microsoft.com/download):
 
 ```bash
 git clone https://github.com/oproto/cedar.git
@@ -55,7 +55,9 @@ See [Getting Started](docs/getting-started/README.md) for details.
 ## Documentation Guide
 
 - [Documentation hub](docs/README.md)
-- [Getting Started](docs/getting-started/README.md): status, building from source and running the tests
+- [Getting Started](docs/getting-started/README.md): status, a first schema declaration, building from source and running the tests
+- [Cedar Schema](docs/schema/README.md): declaring entities, type mapping, external references and diagnostics
+- [Design Decisions](docs/design/README.md): what is decided, implemented and proposed
 - [Roadmap](docs/ROADMAP.md): ideas and deferred work
 - [Index](docs/INDEX.md)
 - [Contributing](CONTRIBUTING.md)

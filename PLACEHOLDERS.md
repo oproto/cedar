@@ -19,8 +19,7 @@ Values in this repository that are placeholders or copied from another project a
 | Repository `oproto/cedar`, which does not exist on GitHub yet | `.github/*.md`, `README.md`, `CONTRIBUTING.md` | Confirm the final owner and name |
 | NuGet.org Trusted Publishing policies and the `Oproto.Cedar` prefix reservation (nothing is configured) | `.github/MANUAL_SETUP_REQUIRED.md`, `.github/workflows/release.yml` | Policies created per package for repo `oproto/cedar`, workflow `release.yml`, environment `production` |
 | `ci-failure`, `dependencies` and `github-actions` labels (do not exist yet) | `.github/workflows/failure-notification.yml`, `.github/dependabot.yml` | Labels created in the repository |
-| Placeholder steering files, to be written once the design settles | `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md` | The real API reference and entity patterns |
-| Project descriptions marked "Placeholder." | `README.md` (Projects table) | Real descriptions once each project has a design |
+| Project descriptions marked "Placeholder." (all projects except `Oproto.Cedar`, the source generator and `Oproto.Cedar.Build`) | `README.md` (Projects table) | Real descriptions once each project has a design |
 | Docs domain placeholder excluded from link checks | `tools/docs-validate/README.md`, `tools/docs-validate/lychee.toml` | Remove the exclusion once the real domain exists |
 
 ## Open points
@@ -28,6 +27,5 @@ Values in this repository that are placeholders or copied from another project a
 - NuGet badges are not in the README because nothing is published. Add them after the first publish.
 - No `CODE_OF_CONDUCT.md` exists. Neither reference repository has one.
 - `compass.yml` from FDDB was not copied (it carries Atlassian identifiers).
-- Whether `Oproto.Cedar.Build` is bundled into the `Oproto.Cedar` package is undecided. It is not today.
 - `.github/dependabot.yml` has no `target-branch` (FDDB targets `develop`). The cedar repository starts with `main` only, and Dependabot errors on a missing target branch. Create `develop` and set `target-branch`, or keep `main`.
 - The workflows still list `develop`, `release/**` and `hotfix/**` in their branch filters, as FDDB does. This is harmless while those branches do not exist.

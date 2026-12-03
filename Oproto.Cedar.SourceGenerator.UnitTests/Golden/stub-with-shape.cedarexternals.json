@@ -1,0 +1,26 @@
+{
+  "namespace": "Projects",
+  "externalTypes": [
+    {
+      "name": "Identity::User",
+      "attributes": {
+        "Email": {
+          "type": "String"
+        },
+        "Level": {
+          "type": "Long",
+          "required": false
+        },
+        "roles": {
+          "type": "Set",
+          "element": {
+            "type": "String"
+          }
+        }
+      }
+    },
+    {
+      "name": "Org::Team"
+    }
+  ]
+}

@@ -73,7 +73,7 @@ Nothing below is configured. See [MANUAL_SETUP_REQUIRED.md](./MANUAL_SETUP_REQUI
   - [ ] NuGet version badge (after the first publish)
 
 ### Future Considerations
-- [ ] Point the `cedar-validation` job at generated schemas and policies once the generator exists
+- [ ] Point the `cedar-validation` job at generated policies once the generator emits them
 - [ ] Switch coverage collection back on and track it
 - [ ] Add code signing for assemblies
 - [ ] Add security scanning (for example GitHub Advanced Security)

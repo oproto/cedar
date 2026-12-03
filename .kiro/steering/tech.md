@@ -37,10 +37,17 @@ dotnet run --project tools/docs-validate -c Release -- all
 dotnet test tools/docs-validate.Tests -c Release
 ```
 
+### Build task output and integration tests
+The `Oproto.Cedar.Build` task is bundled into the `Oproto.Cedar` package (`build/Oproto.Cedar.targets`, `build/Oproto.Cedar.Build.dll`). After every build of a project with Cedar types it writes `<AssemblyName>.cedarschema.json` and `<AssemblyName>.cedarexternals.json` to `bin/cedar/` (`GenerateCedarFragment`, `CedarFragmentOutputDirectory`). `Oproto.Cedar.IntegrationTests` packs `Oproto.Cedar`, builds small sample projects offline against the local `.nupkg` and checks the output (about 25 seconds):
+```bash
+dotnet test Oproto.Cedar.IntegrationTests
+```
+
 ### Cedar CLI validation
-CI validates a hand-written fixture in `tests/fixtures/cedar` with the Cedar CLI, installed through cargo at the pinned version (`CEDAR_CLI_VERSION` in the test workflow):
+CI builds `examples/Oproto.Cedar.Examples` and validates the schema that the build task wrote to `examples/Oproto.Cedar.Examples/bin/cedar` with the Cedar CLI, merged with hand-written owner fixtures in `tests/fixtures/cedar`. The CLI is installed through cargo at the pinned version (`CEDAR_CLI_VERSION` in the test workflow):
 ```bash
 cargo install cedar-policy-cli --version "=<pinned version>" --locked
+bash tests/fixtures/cedar/validate.sh
 ```
 
 ## Async Conventions

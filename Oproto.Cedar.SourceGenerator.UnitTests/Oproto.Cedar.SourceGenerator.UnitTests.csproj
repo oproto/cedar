@@ -23,5 +23,15 @@
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\Oproto.Cedar.SourceGenerator\Oproto.Cedar.SourceGenerator.csproj" ReferenceOutputAssembly="true" />
+        <!-- The test sources use the Cedar attributes, so the compilations that the tests build reference Oproto.Cedar.dll -->
+        <ProjectReference Include="..\Oproto.Cedar\Oproto.Cedar.csproj" />
+    </ItemGroup>
+    <!-- Hand-maintained expected generator output, compared as text -->
+    <ItemGroup>
+        <None Include="Golden\**" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+    <!-- The example source, so the CI fixture cannot drift from the golden files -->
+    <ItemGroup>
+        <Content Include="..\examples\Oproto.Cedar.Examples\Billing.cs" Link="Examples\Billing.cs" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 </Project>

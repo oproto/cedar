@@ -1,0 +1,21 @@
+{
+  "Projects": {
+    "entityTypes": {
+      "Project": {
+        "memberOfTypes": [
+          "Org::Team"
+        ],
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "Owner": {
+              "type": "Entity",
+              "name": "Identity::User"
+            }
+          }
+        }
+      }
+    },
+    "actions": {}
+  }
+}

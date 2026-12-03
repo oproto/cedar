@@ -1,0 +1,44 @@
+<Project>
+    <!--
+        Writes <AssemblyName>.cedarschema.json and <AssemblyName>.cedarexternals.json after the project compiles.
+        The files hold the Oproto.Cedar.Generated.CedarFragment constants that the source generator emitted.
+
+        Properties:
+          GenerateCedarFragment         false turns the whole thing off. Default: true.
+          CedarFragmentOutputDirectory  Where the files go. Default: $(BaseOutputPath)cedar, normally bin/cedar.
+                                        A relative value resolves against the project directory.
+                                        A project with TargetFrameworks gets one subfolder per target framework.
+          CedarBuildTaskAssembly        The task assembly. Default: the dll next to this file.
+        Output item: @(CedarFragmentFile), the files that were written.
+    -->
+    <PropertyGroup>
+        <CedarBuildTaskAssembly Condition="'$(CedarBuildTaskAssembly)' == ''">$(MSBuildThisFileDirectory)Oproto.Cedar.Build.dll</CedarBuildTaskAssembly>
+    </PropertyGroup>
+    <UsingTask TaskName="Oproto.Cedar.Build.WriteCedarFragmentTask" AssemblyFile="$(CedarBuildTaskAssembly)" />
+    <!-- Computed inside a target because BaseOutputPath is defined after the package targets are imported. -->
+    <Target Name="_CedarResolveFragmentDirectory">
+        <PropertyGroup>
+            <_CedarFragmentBase>$(CedarFragmentOutputDirectory)</_CedarFragmentBase>
+            <_CedarFragmentBase Condition="'$(_CedarFragmentBase)' == ''">$(BaseOutputPath)cedar</_CedarFragmentBase>
+            <_CedarFragmentDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(_CedarFragmentBase)'))</_CedarFragmentDirectory>
+            <_CedarFragmentDirectory Condition="'$(TargetFrameworks)' != ''">$([MSBuild]::NormalizeDirectory('$(_CedarFragmentDirectory)', '$(TargetFramework)'))</_CedarFragmentDirectory>
+        </PropertyGroup>
+    </Target>
+    <!-- A failed compile, or a project that lost its Cedar types, must not leave the files of an earlier build. -->
+    <Target Name="CedarCleanFragment"
+            BeforeTargets="CoreCompile"
+            DependsOnTargets="_CedarResolveFragmentDirectory"
+            Condition="'$(GenerateCedarFragment)' != 'false' and '$(DesignTimeBuild)' != 'true'">
+        <Delete Files="$(_CedarFragmentDirectory)$(AssemblyName).cedarschema.json;$(_CedarFragmentDirectory)$(AssemblyName).cedarexternals.json" />
+    </Target>
+    <Target Name="CedarWriteFragment"
+            AfterTargets="CoreCompile"
+            DependsOnTargets="_CedarResolveFragmentDirectory"
+            Condition="'$(GenerateCedarFragment)' != 'false' and '$(DesignTimeBuild)' != 'true'">
+        <WriteCedarFragmentTask AssemblyPath="@(IntermediateAssembly->'%(FullPath)')"
+                                AssemblyName="$(AssemblyName)"
+                                OutputDirectory="$(_CedarFragmentDirectory)">
+            <Output TaskParameter="WrittenFiles" ItemName="CedarFragmentFile" />
+        </WriteCedarFragmentTask>
+    </Target>
+</Project>

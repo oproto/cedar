@@ -1,0 +1,22 @@
+{
+  "Identity": {
+    "entityTypes": {
+      "User": {
+        "memberOfTypes": ["Tenant"],
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      },
+      "Tenant": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "Plan": { "type": "String" }
+          }
+        }
+      }
+    },
+    "actions": {}
+  }
+}

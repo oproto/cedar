@@ -1,0 +1,114 @@
+using System.Text;
+using Microsoft.Build.Framework;
+using Microsoft.Build.Utilities;
+using MSBuildTask = Microsoft.Build.Utilities.Task;
+namespace Oproto.Cedar.Build;
+/// <summary>
+/// Writes <c>&lt;AssemblyName&gt;.cedarschema.json</c> and <c>&lt;AssemblyName&gt;.cedarexternals.json</c>
+/// from the <c>Oproto.Cedar.Generated.CedarFragment</c> constants of the compiled assembly.
+/// </summary>
+/// <remarks>
+/// The type is public because MSBuild can only load public task classes. The task ships inside the
+/// <c>Oproto.Cedar</c> package under <c>build/</c> and is run by <c>Oproto.Cedar.targets</c>.
+/// </remarks>
+public sealed class WriteCedarFragmentTask : MSBuildTask
+{
+    internal const string SchemaSuffix = ".cedarschema.json";
+    internal const string ExternalsSuffix = ".cedarexternals.json";
+    /// <summary>The compiled assembly that the source generator ran for, normally the intermediate assembly in obj.</summary>
+    [Required]
+    public string AssemblyPath { get; set; } = string.Empty;
+    /// <summary>The assembly name, which is the base name of both files.</summary>
+    [Required]
+    public string AssemblyName { get; set; } = string.Empty;
+    /// <summary>The directory that receives the two files. It is created when it is missing.</summary>
+    [Required]
+    public string OutputDirectory { get; set; } = string.Empty;
+    /// <summary>The files that were written. Empty when the assembly has no Cedar types.</summary>
+    [Output]
+    public ITaskItem[] WrittenFiles { get; set; } = Array.Empty<ITaskItem>();
+    /// <inheritdoc />
+    public override bool Execute()
+    {
+        WrittenFiles = Array.Empty<ITaskItem>();
+        var schemaPath = Path.Combine(OutputDirectory, AssemblyName + SchemaSuffix);
+        var externalsPath = Path.Combine(OutputDirectory, AssemblyName + ExternalsSuffix);
+        // Never leave the files of an earlier build behind, whatever happens next.
+        if (!TryDelete(schemaPath) || !TryDelete(externalsPath))
+        {
+            return false;
+        }
+        if (!File.Exists(AssemblyPath))
+        {
+            Log.LogError("Oproto.Cedar: the compiled assembly '{0}' does not exist.", AssemblyPath);
+            return false;
+        }
+        CedarFragmentReadResult result;
+        try
+        {
+            result = CedarFragmentReader.Read(AssemblyPath);
+        }
+        catch (Exception e) when (e is BadImageFormatException or IOException or UnauthorizedAccessException)
+        {
+            Log.LogError("Oproto.Cedar: cannot read the compiled assembly '{0}': {1}", AssemblyPath, e.Message);
+            return false;
+        }
+        if (result.Fragment is null)
+        {
+            if (result.HasCedarTypes)
+            {
+                Log.LogError(
+                    "Oproto.Cedar: the assembly '{0}' declares Cedar types but the source generator produced no CedarFragment. " +
+                    "Fix the CEDAR diagnostics of the build. A CEDAR diagnostic with its severity lowered to none or warning in a .globalconfig file or in NoWarn also causes this.",
+                    AssemblyName);
+                return false;
+            }
+            Log.LogMessage(MessageImportance.Low, "Oproto.Cedar: the assembly '{0}' declares no Cedar types, so no fragment files are written.", AssemblyName);
+            return true;
+        }
+        if (string.IsNullOrEmpty(result.Fragment.SchemaJson))
+        {
+            Log.LogError("Oproto.Cedar: CedarFragment.SchemaJson of '{0}' is missing or empty.", AssemblyName);
+        }
+        if (string.IsNullOrEmpty(result.Fragment.ExternalsJson))
+        {
+            Log.LogError("Oproto.Cedar: CedarFragment.ExternalsJson of '{0}' is missing or empty.", AssemblyName);
+        }
+        if (Log.HasLoggedErrors)
+        {
+            return false;
+        }
+        try
+        {
+            Directory.CreateDirectory(OutputDirectory);
+            var encoding = new UTF8Encoding(false);
+            File.WriteAllText(schemaPath, result.Fragment.SchemaJson + "\n", encoding);
+            File.WriteAllText(externalsPath, result.Fragment.ExternalsJson + "\n", encoding);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.LogError("Oproto.Cedar: cannot write to '{0}': {1}", OutputDirectory, e.Message);
+            return false;
+        }
+        Log.LogMessage(MessageImportance.Normal, "Oproto.Cedar: wrote {0}", schemaPath);
+        Log.LogMessage(MessageImportance.Normal, "Oproto.Cedar: wrote {0}", externalsPath);
+        WrittenFiles = new ITaskItem[] { new TaskItem(schemaPath), new TaskItem(externalsPath) };
+        return !Log.HasLoggedErrors;
+    }
+    private bool TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.LogError("Oproto.Cedar: cannot delete the old file '{0}': {1}", path, e.Message);
+            return false;
+        }
+    }
+}
