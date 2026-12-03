@@ -2,7 +2,7 @@
 title: "External References"
 category: "schema"
 order: 13
-keywords: ["MemberOf", "CedarExternal", "stub", "external types", "cedarexternals.json", "merge", "jq"]
+keywords: ["MemberOf", "CedarExternal", "stub", "external types", "cedarexternals.json", "merge", "formatVersion", "assembly"]
 ---
 [Documentation](../README.md) > [Cedar Schema](README.md) > External References
 # External References
@@ -49,7 +49,7 @@ public class Invoice
 `typeof(...)` of a Cedar type in a referenced assembly is also CEDAR005. The generator does not read Cedar type attributes (`[CedarEntity]`, `[CedarRecord]`, `[CedarExternal]`) of other assemblies. It reads `[CedarEnum]`, and the `[CedarAttribute]` properties of base classes of other assemblies ([Base classes from a library](declaring-entities.md#base-classes-from-a-library)). A stub is the way to name such a type.
 
 ## A stub with a shape
-A stub can declare properties with `[CedarAttribute]`. They describe what this project relies on. The stub is still a reference, so it never conflicts with the owner, and different projects can stub different subsets of one type. The merge tool is meant to check each property against the owner's definition (name, type and presence). That tool is not implemented.
+A stub can declare properties with `[CedarAttribute]`. They describe what this project relies on. The stub is still a reference, so it never conflicts with the owner, and different projects can stub different subsets of one type. The merge tool checks each property against the owner's definition (name, type and presence) and reports `CEDARM021` on a mismatch. See [Merge Rules](../merge/merge-rules.md#stubs).
 
 ```csharp
 using Oproto.Cedar;
@@ -88,10 +88,12 @@ public class Invoice
 ```
 
 ## The externals file
-`ExternalsJson` lists every reference of the project, one entry per stub plus one per distinct `MemberOf` string that no stub names. `attributes` appears only when the stub declares properties. Entries are sorted by name.
+`ExternalsJson` starts with `formatVersion` (the number `1`) and `assembly` (the name of the compilation that wrote it), then the `namespace`. It lists every reference of the project, one entry per stub plus one per distinct `MemberOf` string that no stub names. `attributes` appears only when the stub declares properties. Entries are sorted by name.
 
 ```json
 {
+  "formatVersion": 1,
+  "assembly": "Billing",
   "namespace": "Billing",
   "externalTypes": [
     {
@@ -108,12 +110,11 @@ public class Invoice
 
 A project with only stubs and a namespace emits a schema with empty `entityTypes`. It contributes nothing to the merged schema.
 
-## Until the merge tool exists
-The merge tool is a placeholder. Until it is written, a reference stays unresolved in the fragment, and `cedar validate` reports `failed to resolve type: Identity::Tenant`. A deep merge with `jq` stands in for the tool when all fragments use different or equal top-level namespace keys:
-
+## Resolving references with the merge tool
+A reference stays unresolved in the fragment of one project, and `cedar validate` on it alone reports `failed to resolve type: Identity::Tenant`. The [merge tool](../merge/README.md) reads the fragments of all projects, including the owner's, and resolves them:
 ```bash
-jq -s '.[0] * .[1]' Billing.cedarschema.json Identity.cedarschema.json > merged.cedarschema.json
-cedar validate --schema merged.cedarschema.json --schema-format json --policies policies.cedar
+cedar-merge merge --input fragments --output-dir merged --cedar-validate
 ```
-
-`policies.cedar` is the text of the policies. The generated policies are in the [policy manifest](../policies/README.md#the-policy-manifest), which shows how to turn it into a Cedar file. This merge does not check conflicts. Two fragments that define one type differently overwrite each other silently, which the real merge rules do not allow. `tests/fixtures/cedar/validate.sh` runs this check for the example.
+- A stub whose type no source defines is `CEDARM020`. A stub attribute that the owner's definition lacks, or defines with another type or `required` flag, is `CEDARM021`. See [Merge Rules](../merge/merge-rules.md#stubs).
+- Two fragments that define one type differently are `CEDARM010`. Identical definitions collapse into one. See [Merge Rules](../merge/merge-rules.md#combining-schemas).
+- The owner can be a project of this solution or a hand-written schema. `tests/fixtures/cedar/identity/` is a hand-written owner fragment, with an externals file that has no entries.

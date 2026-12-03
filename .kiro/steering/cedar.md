@@ -1,6 +1,6 @@
 # Oproto.Cedar API Reference
-# Updated 2026-12-02
-Compact reference for the Cedar schema, action and policy API of Oproto.Cedar. The merge tool, target profiles, `TimeOnly` and `Dictionary` are not implemented, so do not generate code for them.
+# Updated 2026-12-03
+Compact reference for the Cedar schema, action and policy API of Oproto.Cedar. `TimeOnly`, `Dictionary`, merge targets other than Verified Permissions, the check for an unconstrained policy template and fetching fragments are not implemented, so do not generate code for them.
 
 All types are in the namespace `Oproto.Cedar`. The generator ships inside the `Oproto.Cedar` package and runs at build time. It emits `Oproto.Cedar.Generated.CedarFragment` and, for actions, `Oproto.Cedar.Generated.CedarActionNames`.
 
@@ -284,7 +284,7 @@ With `TargetFrameworks`, each framework writes to a subfolder, for example `bin/
 
 The schema is `{ "<ns>": { "commonTypes"?, "entityTypes", "actions" } }`. `commonTypes` appears only when a `[CedarRecord]` exists. `memberOfTypes` is on the child only. Optional attributes carry `"required": false`.
 
-The externals file is `{ "namespace": ..., "externalTypes": [ { "name": ..., "attributes"?: {...} } ] }`. The policy manifest is `{ "namespace": ..., "policies": [ { "name": ..., "kind": "static" | "template", "description"?: ..., "statement": "<Cedar text>" } ] }`, sorted by name.
+The externals file is `{ "formatVersion": 1, "assembly": "<compilation name>", "namespace": ..., "externalTypes": [ { "name": ..., "attributes"?: {...} } ] }`. The policy manifest is `{ "formatVersion": 1, "assembly": ..., "namespace": ..., "policies": [ { "name": ..., "kind": "static" | "template", "description"?: ..., "statement": "<Cedar text>" } ] }`, sorted by name.
 
 ## Diagnostics
 All are errors. Any error suppresses `CedarFragment` and `CedarActionNames`.
@@ -305,8 +305,28 @@ All are errors. Any error suppresses `CedarFragment` and `CedarActionNames`.
 | `CEDAR012` | The action of a typed policy is not a `[CedarAction]` field of a `[CedarActions]` type |
 | `CEDAR013` | A generic base class has marked properties, a base does not resolve, or a marked property of a base class of another assembly is typed as a record, entity or stub of another assembly |
 
-## Validate the output
-Deep-merge the fragments with `jq -s '.[0] * .[1]' a.cedarschema.json b.cedarschema.json` as a stand-in for the merge tool. Join the policy statements with `jq -r '[.policies[].statement] | join("\n\n")' x.cedarpolicies.json > policies.cedar`. Then run `cedar validate --schema merged.json --schema-format json --policies policies.cedar`. A reference to a type that no fragment defines fails with `failed to resolve type`. `tests/fixtures/cedar/validate.sh` does this for the example.
+## Merge tool
+`Oproto.Cedar.Merge` (library) and `Oproto.Cedar.Merge.Tool` (command `cedar-merge`) merge the files of several projects. Not published yet: run `dotnet Oproto.Cedar.Merge.Tool.dll`.
+```bash
+cedar-merge merge --input fragments --output-dir merged --put-schema-out merged/put-schema.json --cedar-validate
+```
+- A source is `<stem>.cedarschema.json` + `<stem>.cedarexternals.json` (+ `<stem>.cedarpolicies.json`) in one folder. The source name is the folder relative to the input folder (`fragments/billing/x` is `billing`), or the stem for files in the root. Names must be unique (exit 2).
+- Options: `-i|--input`, `-c|--config`, `--exclude`, `--profile`, `--output-dir`, `--schema-out`, `--policies-out`, `--report-out`, `--put-schema-out`, `--max-schema-bytes`, `--max-namespaces`, `--max-policy-bytes`, `--max-templates`, `--cedar-validate`, `--cedar-path`. Defaults in the output folder: `merged.cedarschema.json`, `merged.cedarpolicies.json`, `merge-report.json`. The put-schema file has no default.
+- Config keys (strict JSON): `profile`, `inputs`, `sources[{name,path}]`, `exclude`, `output{directory,schema,policies,report,putSchema}`, `limits{maxSchemaBytes,maxNamespaces,maxPolicyBytes,maxTemplates}`, `cedar{validate,path}`. A CLI value overrides it, and `--input` and `--exclude` replace the lists.
+- Exit codes: 0 success, 1 merge errors (only the report is written), 2 usage or I/O error (nothing is written).
+- Rules: an identical item of two sources collapses, a different one is `CEDARM010`. Every reference must resolve (`CEDARM022`). A stub needs an owner entity type (`CEDARM020`) and its attributes must match (`CEDARM021`). Policies merge by name (`CEDARM011`).
+- Profile `verified-permissions`: schema 100000 compact bytes, 100 namespaces, 10000 bytes per policy, 40 templates (`CEDARM031` to `CEDARM034`), empty namespace `CEDARM030`. The check for an unconstrained template is not implemented. The Cedar CLI and Verified Permissions are left for it.
+- Other codes: `CEDARM001` invalid JSON, `002`/`003` unpaired files, `004` bad `formatVersion`, `005` layout, `040` `cedar validate` failed, `101` assembly name differs (warning).
+```csharp
+using Oproto.Cedar.Merge;
 
+var schema = """{ "Billing": { "entityTypes": { "Invoice": { } }, "actions": {} } }""";
+var externals = """{ "formatVersion": 1, "assembly": "Billing", "namespace": "Billing", "externalTypes": [] }""";
+MergeResult result = CedarMerger.Merge(new[] { new FragmentSource("billing", schema, externals) });
+Console.WriteLine(result.Succeeded ? result.SchemaJson : string.Join("\n", result.Diagnostics.Select(d => d.Code)));
+```
+`FragmentFolder.Discover(root, exclude)` reads a folder. Output texts have no trailing newline. `MergeOptions.Profile` takes an `ITargetProfile` (`TargetProfiles.VerifiedPermissions(new ProfileLimits { ... })`). See `docs/merge/`.
+## Validate the output
+`cedar-merge merge --cedar-validate` runs `cedar validate` on the merged result. For one project alone, join the policy statements with `jq -r '[.policies[].statement] | join("\n\n")' x.cedarpolicies.json > policies.cedar` and run `cedar validate --schema x.cedarschema.json --schema-format json --policies policies.cedar`. A reference to a type that no fragment defines fails with `failed to resolve type` there, and with `CEDARM020` or `CEDARM022` in the merge. `tests/fixtures/cedar/validate.sh` merges the example with an owner fragment and validates it.
 ## Documentation snippets
 A `csharp` fence that declares Cedar types needs its own `[assembly: CedarNamespace("...")]`, because the snippet assembly is separate from the fixture assembly. A snippet that uses `Ulid` compiles against a stand-in struct from `tools/docs-validate/Fixtures/default/Ulid.cs`.

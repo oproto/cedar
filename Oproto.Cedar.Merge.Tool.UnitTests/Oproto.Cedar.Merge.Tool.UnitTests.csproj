@@ -21,6 +21,10 @@
         </PackageReference>
     </ItemGroup>
     <ItemGroup>
+        <Content Include="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="..\Oproto.Cedar.SourceGenerator.UnitTests\Golden\example.*.json" Link="Golden\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+    <ItemGroup>
         <ProjectReference Include="..\Oproto.Cedar.Merge.Tool\Oproto.Cedar.Merge.Tool.csproj" />
     </ItemGroup>
 </Project>

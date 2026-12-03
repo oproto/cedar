@@ -7,18 +7,19 @@ This directory holds the hand-written parts of the `cedar-validation` CI job. No
 1. Deletes `examples/Oproto.Cedar.Examples/bin/cedar` and builds the example in Release. The build task writes `Oproto.Cedar.Examples.cedarschema.json`, `Oproto.Cedar.Examples.cedarexternals.json` and `Oproto.Cedar.Examples.cedarpolicies.json` to that folder. The script fails when one of them is missing.
 2. Checks the generated schema with `jq`: `Billing::Invoice` is a member of `Identity::Tenant`, the schema has no `Identity::Tenant` entry, the three actions (`Void`, `approveInvoice`, `readInvoice`) exist, `approveInvoice` has the context `Billing::RequestContext` and `readInvoice` has `Billing::ReadContext`. Both contexts derive from the base class `CallerContext`, so each one has the flattened attributes `MfaPresent` and `RequestId`, and the schema has no `CallerContext` type. It also checks that the externals file lists `Identity::Tenant` with the attribute `Plan`.
 3. Checks the policy manifest with `jq`: the five policy names, exactly one `template` (`DelegatedRead`), no `@` annotation in any statement and `Billing::Action` in every statement.
-4. Writes the statements of the manifest, static policies and the template, to `artifacts/cedar/policies.cedar` (`jq -r '[.policies[].statement] | join("\n\n")'`).
-5. Deep-merges the generated schema with `identity.cedarschema.json` (`jq -s '.[0] * .[1]'`) into `artifacts/cedar/merged.cedarschema.json`. The merge tool does not exist yet, so this stands in for it.
-6. Runs `cedar validate` on the merged schema and the generated policies. It must exit 0.
-7. Negative check 1: the generated schema alone must fail with exit code 1 and name `Identity::Tenant`. This shows that a stub is a reference and not a definition.
-8. Negative check 2: `policies-invalid.cedar` must fail with exit code 3 and name `Nope`.
+4. Builds `Oproto.Cedar.Merge.Tool` in Release and copies the three generated files to `artifacts/cedar/fragments/billing/` and the files of `identity/` to `artifacts/cedar/fragments/identity/`. These two folders are the two sources of the merge.
+5. Runs `cedar-merge merge --input artifacts/cedar/fragments --output-dir artifacts/cedar --cedar-validate`. The tool merges both sources into `merged.cedarschema.json` and `merged.cedarpolicies.json`, and runs `cedar validate` on the merged schema and the merged policies. It must exit 0.
+6. Writes the statements of the merged manifest, static policies and the template, to `artifacts/cedar/policies.cedar` (`jq -r '[.policies[].statement] | join("\n\n")'`).
+7. Negative check 1: the merge tool on a folder with only the billing source must exit 1, name `Identity::Tenant` and write no merged schema. This shows that a stub is a reference and not a definition.
+8. Negative check 2: `policies-invalid.cedar` with the merged schema must fail with exit code 3 and name `Nope`.
 9. Negative check 3: the merged schema with `Billing.actions` emptied must fail the generated policies with exit code 3 and name `readInvoice`. This shows that the policies are checked against the generated actions.
 
 | File | Role |
 |------|------|
-| `identity.cedarschema.json` | Hand-written schema of the owner of `Identity::User`, `Identity::Group` and `Identity::Tenant` |
+| `identity/Identity.cedarschema.json` | Hand-written schema of the owner of `Identity::User`, `Identity::Group` and `Identity::Tenant` |
+| `identity/Identity.cedarexternals.json` | Its externals file (no external types), so the folder is a complete merge source |
 | `policies-invalid.cedar` | A policy that uses `resource.Nope` and must not validate (negative check) |
-| `validate.sh` | The script that CI runs |
+| `validate.sh` | The script that CI runs. It builds and runs the merge tool from the repository |
 
 Two files that earlier versions of this directory held are removed. `policies.cedar` was a hand-written policy and `billing-actions.cedarschema.json` a hand-written `Billing` action, because the generator did not emit policies or actions. Both are generated now, so the check validates what the generator writes. The owner fixture and the negative policy stay hand-written because they stand for things that another project owns or that must be wrong on purpose.
 

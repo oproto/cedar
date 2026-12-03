@@ -32,10 +32,10 @@ internal static class TypeAnalyzer
             }
 
             var name = data.ConstructorArguments.Length == 1 ? data.ConstructorArguments[0].Value as string : null;
-            return new NamespaceInfo(name);
+            return new NamespaceInfo(name, compilation.AssemblyName ?? string.Empty);
         }
 
-        return new NamespaceInfo(null);
+        return new NamespaceInfo(null, compilation.AssemblyName ?? string.Empty);
     }
 
     private static CedarTypeModel? Analyze(CedarTypeKind kind, GeneratorAttributeSyntaxContext context, CancellationToken cancellationToken)

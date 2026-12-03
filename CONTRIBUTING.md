@@ -249,7 +249,7 @@ The libraries are AOT and trimmer compatible because AWS Lambda is a target. Whe
 - Tests use [xunit](https://xunit.net/) with [AwesomeAssertions](https://awesomeassertions.org/).
 - Each library project has a test project named `<Project>.UnitTests`, for example `Oproto.Cedar.UnitTests`.
 - Coverage is collected with coverlet (`dotnet test --collect:"XPlat Code Coverage"`). Focus on critical paths rather than the percentage.
-- CI also runs a Cedar validation job that builds `examples/Oproto.Cedar.Examples` and validates the schema that the generator emits with the Cedar CLI, merged with hand-written owner fixtures in `tests/fixtures/cedar`. Run it locally with `bash tests/fixtures/cedar/validate.sh`.
+- CI also runs a Cedar validation job that builds `examples/Oproto.Cedar.Examples` and validates the schema that the generator emits with the Cedar CLI, merged by the merge tool with hand-written owner fixtures in `tests/fixtures/cedar/identity`. Run it locally with `bash tests/fixtures/cedar/validate.sh`.
 
 ## Release Process
 

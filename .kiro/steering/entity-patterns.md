@@ -166,7 +166,7 @@ public sealed class TenantRef
 }
 ```
 
-A stub with properties is correct when it only states the shape that this project relies on. The merge tool is meant to check it against the owner's definition.
+A stub with properties is correct when it only states the shape that this project relies on. The merge tool checks it against the owner's definition (`CEDARM021`).
 
 ## Records
 

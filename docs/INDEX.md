@@ -35,6 +35,10 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 
 **CedarExternal and stubs**
 - [External References](schema/external-references.md)
+**CI recipe for the merge**
+- [CI Recipe](merge/ci-recipe.md)
+**Config file (merge tool)**
+- [Command-Line Reference](merge/cli.md#the-config-file)
 **Contributing**
 - [CONTRIBUTING](../CONTRIBUTING.md)
 ## D
@@ -44,6 +48,8 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 - [Roadmap](ROADMAP.md)
 **Diagnostics (CEDAR001 to CEDAR013)**
 - [Diagnostics](schema/diagnostics.md)
+**Diagnostics of the merge (CEDARM001 to CEDARM101)**
+- [Merge Diagnostics](merge/diagnostics.md)
 **Documentation changelog**
 - [Documentation Changelog](DOCUMENTATION_CHANGELOG.md)
 ## E
@@ -56,13 +62,29 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 - [Declaring Entities](schema/declaring-entities.md#enums)
 **External references**
 - [External References](schema/external-references.md)
+**Exclude patterns (merge)**
+- [Inputs and Source Names](merge/inputs.md#excluding-files)
+**Exit codes (`cedar-merge`)**
+- [Command-Line Reference](merge/cli.md#exit-codes)
 ## F
 **From (model link)**
 - [Declaring Entities](schema/declaring-entities.md#checking-against-a-model-with-from)
+## L
+**Library, merge (`CedarMerger`, `FragmentFolder`)**
+- [Library](merge/library.md)
+**Limits, Verified Permissions**
+- [Profiles and Limits](merge/profiles.md)
 ## M
+**Manifest, merged policy**
+- [Command-Line Reference](merge/cli.md#the-merged-policy-manifest)
 **Manifest, policy (`.cedarpolicies.json`)**
 - [Policy manifest](policies/README.md#the-policy-manifest)
 
+**Merge rules**
+- [Merge Rules](merge/merge-rules.md)
+**Merge tool (`cedar-merge`)**
+- [Merge Tool](merge/README.md)
+- [Command-Line Reference](merge/cli.md)
 **MemberOf**
 - [External References](schema/external-references.md#memberof-is-declared-on-the-child)
 ## N
@@ -81,11 +103,17 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 
 **Policy manifest (`PoliciesJson`)**
 - [Policy manifest](policies/README.md#the-policy-manifest)
+**Profiles (target profiles)**
+- [Profiles and Limits](merge/profiles.md)
+**Put-schema file**
+- [Command-Line Reference](merge/cli.md#the-put-schema-file)
 
 ## Q
 **Quick start**
 - [Getting Started](getting-started/README.md#declare-a-schema)
 ## R
+**Report (`merge-report.json`)**
+- [Command-Line Reference](merge/cli.md#the-report)
 **Records**
 - [Declaring Entities](schema/declaring-entities.md#records)
 **Roadmap**
@@ -93,8 +121,12 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 ## S
 **Schema**
 - [Cedar Schema](schema/README.md)
+**Source names (merge)**
+- [Inputs and Source Names](merge/inputs.md#source-names)
 **Status**
 - [Getting Started](getting-started/README.md#status)
+**Stubs, checked by the merge**
+- [Merge Rules](merge/merge-rules.md#stubs)
 ## T
 **Tests, running**
 - [Getting Started](getting-started/README.md#run-the-tests)

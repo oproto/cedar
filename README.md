@@ -15,19 +15,19 @@ Unlike the open-api project from the same maintainers, it is not for tagging API
 
 **Pre-release, design in progress. Nothing is published to NuGet yet.**
 
-The schema side, actions and policies work: attributes declare Cedar entity types, actions and policies (raw Cedar text or a typed form), and a source generator emits a Cedar JSON schema fragment, a policy manifest and a file of external references at build time. The schema and the generated policies are validated with the Cedar CLI in CI. The merge tool and the other items in [Design Decisions](docs/design/README.md) are not implemented. See the [roadmap](docs/ROADMAP.md) for deferred work.
+The schema side, actions and policies work: attributes declare Cedar entity types, actions and policies (raw Cedar text or a typed form), and a source generator emits a Cedar JSON schema fragment, a policy manifest and a file of external references at build time. The schema and the generated policies are validated with the Cedar CLI in CI. The merge library and the `cedar-merge` tool combine the fragments of several projects into one schema and one policy manifest and check them against the Verified Permissions limits (see [Merge Tool](docs/merge/README.md)). The Cedar CLI validates the merged result in CI. The other items in [Design Decisions](docs/design/README.md) are not implemented. See the [roadmap](docs/ROADMAP.md) for deferred work.
 
 ## Projects
 
-The projects marked "Placeholder." have no design yet.
+`Oproto.Cedar.Merge.Cdk` and `Oproto.Cedar.Merge.Lambda` are marked "Placeholder." and have no design yet.
 
 | Project | Packaged | Description |
 |---------|----------|-------------|
 | `Oproto.Cedar` | Yes | Core library with the attributes that declare Cedar schema, actions and policies (`CedarNamespace`, `CedarEntity`, `CedarAttribute`, `CedarEnum`, `CedarRecord`, `CedarExternal`, `CedarActions`, `CedarAction`, `CedarPolicy`) and the `Policy` builder for typed policies. |
 | `Oproto.Cedar.SourceGenerator` | Inside `Oproto.Cedar` | Roslyn incremental source generator that emits the Cedar schema fragment, the external references, the action constants and the policy manifest at build time, and reports `CEDAR001` to `CEDAR013`. |
 | `Oproto.Cedar.Build` | Inside `Oproto.Cedar` | MSBuild task that writes `<AssemblyName>.cedarschema.json`, `<AssemblyName>.cedarexternals.json` and, when the project has policies, `<AssemblyName>.cedarpolicies.json` to `bin/cedar` after every build. |
-| `Oproto.Cedar.Merge` | Yes | Library for merging fragments from several repositories. Placeholder. |
-| `Oproto.Cedar.Merge.Tool` | Yes | Command-line tool around the merge library. Placeholder. |
+| `Oproto.Cedar.Merge` | Yes | Library that merges the fragments of several projects into one schema and one policy manifest, resolves references between them and checks a target profile (Verified Permissions limits). See [Merge Tool](docs/merge/README.md). |
+| `Oproto.Cedar.Merge.Tool` | Yes | The `cedar-merge` command-line tool around the merge library: folder or config input, report, put-schema file, optional `cedar validate`. |
 | `Oproto.Cedar.Merge.Cdk` | Yes | AWS CDK construct for running the merge in AWS. Placeholder. |
 | `Oproto.Cedar.Merge.Lambda` | No | Lambda function project for running the merge. Placeholder. |
 

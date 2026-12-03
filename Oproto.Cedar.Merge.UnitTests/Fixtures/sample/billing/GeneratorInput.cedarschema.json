@@ -1,0 +1,120 @@
+{
+  "Billing": {
+    "commonTypes": {
+      "BillingAddress": {
+        "type": "Record",
+        "attributes": {
+          "City": {
+            "type": "String"
+          },
+          "Country": {
+            "type": "String"
+          }
+        }
+      },
+      "ReadContext": {
+        "type": "Record",
+        "attributes": {
+          "MfaPresent": {
+            "type": "Boolean"
+          },
+          "RequestId": {
+            "type": "String"
+          }
+        }
+      },
+      "RequestContext": {
+        "type": "Record",
+        "attributes": {
+          "ApprovalTicket": {
+            "type": "String",
+            "required": false
+          },
+          "MfaPresent": {
+            "type": "Boolean"
+          },
+          "RequestId": {
+            "type": "String"
+          }
+        }
+      }
+    },
+    "entityTypes": {
+      "Invoice": {
+        "memberOfTypes": [
+          "Identity::Tenant"
+        ],
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "BillTo": {
+              "type": "Billing::BillingAddress"
+            },
+            "DueDate": {
+              "type": "Extension",
+              "name": "datetime"
+            },
+            "Id": {
+              "type": "String"
+            },
+            "Notes": {
+              "type": "String",
+              "required": false
+            },
+            "Status": {
+              "type": "String"
+            },
+            "Tags": {
+              "type": "Set",
+              "element": {
+                "type": "String"
+              }
+            },
+            "Total": {
+              "type": "Extension",
+              "name": "decimal"
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "Void": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Invoice"
+          ]
+        }
+      },
+      "approveInvoice": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Invoice"
+          ],
+          "context": {
+            "type": "Billing::RequestContext"
+          }
+        }
+      },
+      "readInvoice": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Invoice"
+          ],
+          "context": {
+            "type": "Billing::ReadContext"
+          }
+        }
+      }
+    }
+  }
+}

@@ -6,7 +6,7 @@ keywords: ["schema", "source generator", "fragment", "CedarFragment", "cedarsche
 ---
 [Documentation](../README.md) > Cedar Schema
 # Cedar Schema
-Oproto.Cedar turns attributes on C# types into a Cedar JSON schema fragment at build time. This section documents the schema side: the namespace, entity types, attributes, enums, records and references to types that another project defines, and the files that the build writes. Actions and policies have their own section, [Actions and Policies](../policies/README.md). The merge tool is not implemented. See [Design Decisions](../design/README.md).
+Oproto.Cedar turns attributes on C# types into a Cedar JSON schema fragment at build time. This section documents the schema side: the namespace, entity types, attributes, enums, records and references to types that another project defines, and the files that the build writes. Actions and policies have their own section, [Actions and Policies](../policies/README.md). The files are the input of the [merge tool](../merge/README.md). See [Design Decisions](../design/README.md).
 ## How it works
 1. The project references `Oproto.Cedar`. The package ships the attributes, the source generator (as an analyzer) and an MSBuild task. Until a package is published, `examples/Oproto.Cedar.Examples` shows the in-repo wiring: project references plus an import of `Oproto.Cedar/build/Oproto.Cedar.targets`, which stands in for the import that NuGet adds.
 2. The code declares a Cedar namespace and marks types and properties. See [Declaring Entities](declaring-entities.md).
@@ -81,7 +81,7 @@ The schema has this layout. Keys are sorted ordinally, so the output is stable a
 `commonTypes` is present only when the project declares a record type. `actions` has one entry per declared action, see [Actions](../policies/actions.md), and is an empty object when the project declares none. A Cedar namespace object must contain `actions`.
 
 ## Validating the output
-`tests/fixtures/cedar/validate.sh` builds the example, reads the files that the build task wrote to `examples/Oproto.Cedar.Examples/bin/cedar`, merges the generated schema with the hand-written schema of the owner of the identity types and runs `cedar validate` with the Cedar CLI on the generated policies. CI runs it in the `cedar-validation` job. Amazon Verified Permissions has not been used to check the output.
+The [merge tool](../merge/README.md) combines the fragments of several projects and can run `cedar validate` on the result. `tests/fixtures/cedar/validate.sh` builds the example, merges its generated files with the hand-written fragment of the owner of the identity types using `cedar-merge merge --cedar-validate`, and checks the generated policies against the merged schema. CI runs it in the `cedar-validation` job. Amazon Verified Permissions has not been used to check the output.
 
 ## Pages
 - [Declaring Entities](declaring-entities.md): namespace, entities, attributes, enums, records and `From`
@@ -89,3 +89,4 @@ The schema has this layout. Keys are sorted ordinally, so the output is stable a
 - [External References](external-references.md): `MemberOf`, stubs and the externals file
 - [Diagnostics](diagnostics.md): `CEDAR001` to `CEDAR013`
 - [Actions and Policies](../policies/README.md): actions, raw and typed policies and the policy manifest
+- [Merge Tool](../merge/README.md): combining the fragments of several projects

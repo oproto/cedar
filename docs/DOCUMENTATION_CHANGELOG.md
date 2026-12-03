@@ -48,6 +48,20 @@ Each entry follows this structure:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-12-03]
+### Corrected Behavior: layout of the externals file and the policy manifest
+**Affected pages:** `docs/schema/external-references.md`, `docs/policies/README.md`, `docs/merge/inputs.md`, `.kiro/steering/cedar.md`, `docs/design/README.md`
+- Both files now start with `"formatVersion": 1` and `"assembly": "<compilation assembly name>"`, then `namespace` and the list (`externalTypes` or `policies`). The pages showed `{"namespace", ...}` only. The schema file has neither member. There is no package version in any file.
+### Newly documented: the merge tool and library
+**Affected pages:** `docs/merge/README.md`, `docs/merge/inputs.md`, `docs/merge/merge-rules.md`, `docs/merge/profiles.md`, `docs/merge/cli.md`, `docs/merge/ci-recipe.md`, `docs/merge/library.md`, `docs/merge/diagnostics.md`, `docs/INDEX.md`, `docs/getting-started/README.md`, `docs/schema/README.md`, `.kiro/steering/cedar.md`
+- `cedar-merge merge` combines the fragments of several projects: source discovery and naming, merge rules (dedupe, conflicts, reference and stub checks, policy merge), the Verified Permissions profile with its limits and how to change them, outputs (schema, merged manifest, report, put-schema file), exit codes 0, 1 and 2, and an optional `cedar validate` run.
+- `Oproto.Cedar.Merge` is documented as a library: `CedarMerger`, `FragmentFolder`, `MergeResult`, the report and a custom `ITargetProfile`.
+- The merge diagnostics `CEDARM001` to `CEDARM101` are documented with cause and fix.
+- A stub with properties is now checked against the owner's definition by the merge tool (`CEDARM021`). `docs/schema/external-references.md` and `.kiro/steering/entity-patterns.md` said that the check was only intended.
+- The check for a policy template whose principal or resource is unconstrained is not implemented. The pages say so and name the Cedar CLI and Verified Permissions as the check.
+### Removed or Renamed: the `jq` stand-in for the merge tool
+**Affected pages:** `docs/schema/external-references.md`, `docs/schema/README.md`, `docs/policies/README.md`, `.kiro/steering/cedar.md`
+- `jq -s '.[0] * .[1]' a.cedarschema.json b.cedarschema.json` is now `cedar-merge merge --input <folder> --output-dir <folder>`. The `jq` merge overwrote a type that two fragments defined differently, and it checked no reference. The tool reports `CEDARM010` and the unresolved references. Joining the statements of one manifest with `jq -r` for a single project is unchanged.
+- "The merge tool is not implemented" and "does not exist yet" are removed from the pages. The CDK construct and the Lambda function are still not implemented.
 ### Corrected Behavior: base classes of referenced assemblies are read
 **Affected pages:** `docs/schema/declaring-entities.md`, `docs/schema/diagnostics.md`, `docs/schema/external-references.md`, `docs/policies/actions.md`, `docs/policies/policies.md`, `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md`, `docs/design/README.md`
 - The pages said that a base class from another assembly with marked properties is `CEDAR013`, because Cedar attributes of referenced assemblies are not read. The generator now flattens the marked properties of a base class of a referenced assembly like those of a base class of the project, including the `Name`, `Type` and `Presence` options, overrides and multi-level chains. Cedar attributes on type declarations (`[CedarEntity]`, `[CedarRecord]`, `[CedarExternal]`) of other assemblies are still not read.

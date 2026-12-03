@@ -44,11 +44,20 @@ dotnet test Oproto.Cedar.IntegrationTests
 ```
 
 ### Cedar CLI validation
-CI builds `examples/Oproto.Cedar.Examples` and validates the schema and the policies that the build task wrote to `examples/Oproto.Cedar.Examples/bin/cedar` with the Cedar CLI, with the schema merged with the hand-written owner fixture in `tests/fixtures/cedar`. The CLI is installed through cargo at the pinned version (`CEDAR_CLI_VERSION` in the test workflow):
+CI builds `examples/Oproto.Cedar.Examples`, merges the files that the build task wrote to `examples/Oproto.Cedar.Examples/bin/cedar` with the hand-written owner fixture in `tests/fixtures/cedar/identity` using `cedar-merge merge --cedar-validate`, and validates the merged policies with the Cedar CLI. The CLI is installed through cargo at the pinned version (`CEDAR_CLI_VERSION` in the test workflow):
 ```bash
 cargo install cedar-policy-cli --version "=<pinned version>" --locked
 bash tests/fixtures/cedar/validate.sh
 ```
+
+### Merge tool
+`Oproto.Cedar.Merge` (library) and `Oproto.Cedar.Merge.Tool` (command `cedar-merge`, `PackAsTool`) have no `await`, no reflection-based serialization (own JSON tree and writer on `JsonDocument`) and no argument-parsing package: the parser is hand written so that a usage error exits with 2. `Program.Run(args, output, error)` returns the exit code. Every public member needs an XML doc comment (`CS1591` fails `-warnaserror`).
+```bash
+dotnet run --project Oproto.Cedar.Merge.Tool -- merge --input fragments --output-dir merged
+dotnet test Oproto.Cedar.Merge.UnitTests
+dotnet test Oproto.Cedar.Merge.Tool.UnitTests
+```
+The end-to-end tool test runs the real Cedar CLI and reports as skipped when `cedar` is not on `PATH` (`PATH=$HOME/.cargo/bin:$PATH`). Fake-binary tests skip on Windows. See `docs/merge/` for the reference.
 
 ## Async Conventions
 - **ConfigureAwait(false)**: All `await` calls in library projects MUST use `.ConfigureAwait(false)`.
