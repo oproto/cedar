@@ -3,7 +3,7 @@ using Oproto.Cedar.SourceGenerator.Diagnostics;
 
 namespace Oproto.Cedar.SourceGenerator.UnitTests;
 
-/// <summary>For each of CEDAR001 to CEDAR012: cases that fire it and cases that do not.</summary>
+/// <summary>For each of CEDAR001 to CEDAR013: cases that fire it and cases that do not.</summary>
 public class DiagnosticTests
 {
     // A library that the project under test references. Its Cedar types are in another assembly, so they are not read.
@@ -35,10 +35,11 @@ public class DiagnosticTests
             Descriptors.PolicyAttributeUnavailable,
             Descriptors.PolicyTypeInvalid,
             Descriptors.ActionNotDeclared,
+            Descriptors.BaseClassUnreadable,
         };
 
         descriptors.Select(d => d.Id).Should().Equal(
-            "CEDAR001", "CEDAR002", "CEDAR003", "CEDAR004", "CEDAR005", "CEDAR006", "CEDAR007", "CEDAR008", "CEDAR009", "CEDAR010", "CEDAR011", "CEDAR012");
+            "CEDAR001", "CEDAR002", "CEDAR003", "CEDAR004", "CEDAR005", "CEDAR006", "CEDAR007", "CEDAR008", "CEDAR009", "CEDAR010", "CEDAR011", "CEDAR012", "CEDAR013");
         foreach (var descriptor in descriptors)
         {
             descriptor.DefaultSeverity.Should().Be(DiagnosticSeverity.Error);
@@ -661,18 +662,29 @@ public class DiagnosticTests
     }
 
     [Fact]
-    public void Cedar007_Fires_WhenOnlyAnInheritedPropertyIsMarked()
+    public void Cedar007_DoesNotFire_WhenTheOnlyMarkedPropertyIsInherited()
     {
         var run = GeneratorHarness.Run(Sources.Bare("""
             public class Base { [CedarAttribute] public string Name { get; set; } = ""; }
             public class Derived : Base { }
             [CedarEntity] public class Thing { [CedarAttribute] public Derived Value { get; set; } = new(); }
             """));
-
+        run.Diagnostics.Should().BeEmpty();
+        run.CompilationErrors.Should().BeEmpty();
+        run.SchemaJson.Should().Contain("\"Value\"").And.Contain("\"Name\"");
+    }
+    [Fact]
+    public void Cedar007_Fires_WhenNeitherTheTypeNorItsBaseClassesHaveAMarkedProperty()
+    {
+        var run = GeneratorHarness.Run(Sources.Bare("""
+            public class Base { public string Name { get; set; } = ""; }
+            public class Mid : Base { }
+            public class Derived : Mid { }
+            [CedarEntity] public class Thing { [CedarAttribute] public Derived Value { get; set; } = new(); }
+            """));
         run.DiagnosticIds.Should().Equal("CEDAR007");
         run.Diagnostics[0].GetMessage().Should().Contain("'Derived'");
     }
-
     [Fact]
     public void Cedar007_IsReportedOncePerProperty_WhenSeveralEntitiesShareTheEmptyType()
     {
@@ -1112,7 +1124,7 @@ public class DiagnosticTests
         }
         [CedarExternal("Identity::Group")] public sealed class GroupRef { }
         [CedarExternal("Identity::Bare")] public sealed class BareRef { }
-        public class BaseInvoice { [CedarAttribute] public string FromBase { get; set; } = ""; }
+        public class BaseInvoice { [CedarAttribute] public string FromBase { get; set; } = ""; public string HiddenInBase { get; set; } = ""; }
         [CedarEnum(CedarEnumRepresentation.String)] public enum Color { Red, Green }
         [CedarEnum(CedarEnumRepresentation.Long)] public enum Level { Low = 1, High = 2 }
         public enum Plain { A, B }
@@ -1326,7 +1338,7 @@ public class DiagnosticTests
     [Theory]
     [InlineData(".When((p, r) => r.Unmarked == \"x\")", "r.Unmarked", "'Unmarked'", "'Invoice'", "not marked [CedarAttribute]")]
     [InlineData(".When((p, r) => p.Hidden == \"x\")", "p.Hidden", "'Hidden'", "'UserRef'", "the stub 'Identity::User' does not declare it")]
-    [InlineData(".When((p, r) => r.FromBase == \"x\")", "r.FromBase", "'FromBase'", "'Invoice'", "declared on 'BaseInvoice'")]
+    [InlineData(".When((p, r) => r.HiddenInBase == \"x\")", "r.HiddenInBase", "'HiddenInBase'", "'Invoice'", "not marked [CedarAttribute]")]
     [InlineData(".When((p, r) => r.Other.Anything == \"x\")", "r.Other.Anything", "'Anything'", "'BareRef'", "no property with this name")]
     [InlineData(".When((p, r) => r.Missing == \"x\")", "r.Missing", "'Missing'", "'Invoice'", "no property with this name")]
     [InlineData(".When((p, r) => r.Ship.Zip == \"x\")", "r.Ship.Zip", "'Zip'", "'Address'", "no property with this name")]
@@ -1345,21 +1357,19 @@ public class DiagnosticTests
     }
 
     [Fact]
-    public void Cedar010_Fires_ForAPropertyThatIsInheritedFromAnotherAssembly()
+    public void Cedar010_AndCedar013_Fire_ForAPropertyThatIsInheritedFromAnotherAssembly()
     {
         var library = Library("public class LibBase { [CedarAttribute] public string FromLib { get; set; } = \"\"; }");
-
         var run = GeneratorHarness.Run(
             PolicySource(
                 "[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: a => a.Any(), resource: r => r.Is<LibInvoice>()).When((p, r) => r.FromLib == \"x\");",
                 extraTypes: "[CedarEntity] public class LibInvoice : LibBase { }"),
             new[] { library });
-
-        run.DiagnosticIds.Should().Equal("CEDAR010");
-        SpanText(run, run.Diagnostics[0]).Should().Be("r.FromLib");
-        run.Diagnostics[0].GetMessage().Should().Contain("declared on 'LibBase'").And.Contain("inherited properties are not exported");
+        run.DiagnosticIds.Should().BeEquivalentTo("CEDAR010", "CEDAR013");
+        var unavailable = run.Diagnostics.Single(d => d.Id == "CEDAR010");
+        SpanText(run, unavailable).Should().Be("r.FromLib");
+        unavailable.GetMessage().Should().Contain("declared on 'LibBase' in another assembly").And.Contain("not read yet");
     }
-
     [Fact]
     public void Cedar010_Fires_ForAnAttributeOfAPrincipalTypeOfAnotherAssembly()
     {

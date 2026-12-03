@@ -16,3 +16,4 @@ CEDAR009 | Oproto.Cedar | Error | Policy declaration or expression is not suppor
 CEDAR010 | Oproto.Cedar | Error | Policy attribute is not available
 CEDAR011 | Oproto.Cedar | Error | Policy type is not a Cedar entity or stub
 CEDAR012 | Oproto.Cedar | Error | Action is not declared
+CEDAR013 | Oproto.Cedar | Error | Base class cannot be read

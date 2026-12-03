@@ -2,7 +2,7 @@
 title: "Declaring Entities"
 category: "schema"
 order: 11
-keywords: ["CedarNamespace", "CedarEntity", "CedarAttribute", "CedarEnum", "CedarRecord", "From", "opt-in"]
+keywords: ["CedarNamespace", "CedarEntity", "CedarAttribute", "CedarEnum", "CedarRecord", "From", "opt-in", "base class", "inheritance"]
 ---
 [Documentation](../README.md) > [Cedar Schema](README.md) > Declaring Entities
 # Declaring Entities
@@ -43,12 +43,39 @@ public class Invoice
 ```
 
 - The Cedar attribute name is the C# property name, unchanged. `Name` sets another one.
-- Only properties declared on the class itself are exported. Inherited properties, static properties and indexers are not, even when marked.
+- Only marked instance properties are exported: the ones the class declares and the ones it inherits from a base class of the project (see [Base classes](#base-classes)). Static properties and indexers are not exported, even when marked.
 - A nullable property (`int?`, `string?`) is optional (`"required": false`). `Presence = CedarPresence.Required` or `CedarPresence.Optional` overrides this.
 - `Type` names the Cedar type for a property whose .NET type is not in the [type mapping](type-mapping.md).
 - A positional record needs the target on the attribute: `public record Invoice([property: CedarAttribute] string Number);`.
 
 Two attributes of one type with the same resolved name are [CEDAR006](diagnostics.md#cedar006).
+
+## Base classes
+Cedar has no inheritance, so the generator flattens: the marked properties of the base classes of a `[CedarEntity]` or `[CedarRecord]` type become attributes of its own shape. This lets several records or entities share fields, for example the context of every action.
+
+```csharp
+using Oproto.Cedar;
+[assembly: CedarNamespace("Billing")]
+// A plain abstract class works as a shared base. It needs no Cedar attribute and emits no type.
+public abstract class Audited
+{
+    [CedarAttribute] public string RequestId { get; set; } = "";
+    public string Note { get; set; } = "";                      // not marked, not exported
+}
+[CedarEntity]
+public class Invoice : Audited
+{
+    [CedarAttribute] public string Number { get; set; } = "";   // Invoice has RequestId and Number
+}
+```
+
+- The whole chain up to `object` counts, over any number of levels. A base that is a `[CedarRecord]` or `[CedarEntity]` still emits its own definition, and the derived type gets the attributes as well.
+- The output is the same text as the same shape declared directly on the type. Attributes are sorted by name, so the order of the classes does not matter.
+- An `override` counts once. Marking either the base property or the override is enough, and the closest marked member decides the name and options. A property that hides another with `new` is a second member, so it needs another name ([CEDAR006](diagnostics.md#cedar006)).
+- A plain class that is used as an inline record flattens its base classes the same way, and a type whose only marked properties are inherited is not empty ([CEDAR007](diagnostics.md#cedar007) does not apply).
+- Interfaces are not flattened. A stub (`[CedarExternal]`) is not flattened either: it declares its own shape.
+- The base class must be declared in this project. A base class from another assembly that has marked properties is [CEDAR013](diagnostics.md#cedar013), because the Cedar attributes of referenced assemblies are not read yet. A generic base class with marked properties is [CEDAR013](diagnostics.md#cedar013) too. A base class without marked properties is fine and silent.
+- A marked property of a base class is checked against the `From` model like a declared one.
 
 ## Enums
 An enum must say how Cedar represents it. A missing choice is [CEDAR003](diagnostics.md#cedar003). `[CedarEnum]` is read from any assembly.

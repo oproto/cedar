@@ -12,11 +12,29 @@
           }
         }
       },
-      "RequestContext": {
+      "ReadContext": {
         "type": "Record",
         "attributes": {
           "MfaPresent": {
             "type": "Boolean"
+          },
+          "RequestId": {
+            "type": "String"
+          }
+        }
+      },
+      "RequestContext": {
+        "type": "Record",
+        "attributes": {
+          "ApprovalTicket": {
+            "type": "String",
+            "required": false
+          },
+          "MfaPresent": {
+            "type": "Boolean"
+          },
+          "RequestId": {
+            "type": "String"
           }
         }
       }
@@ -91,7 +109,10 @@
           ],
           "resourceTypes": [
             "Billing::Invoice"
-          ]
+          ],
+          "context": {
+            "type": "Billing::ReadContext"
+          }
         }
       }
     }

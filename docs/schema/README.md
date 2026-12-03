@@ -87,5 +87,5 @@ The schema has this layout. Keys are sorted ordinally, so the output is stable a
 - [Declaring Entities](declaring-entities.md): namespace, entities, attributes, enums, records and `From`
 - [Type Mapping](type-mapping.md): which .NET types map to which Cedar types
 - [External References](external-references.md): `MemberOf`, stubs and the externals file
-- [Diagnostics](diagnostics.md): `CEDAR001` to `CEDAR012`
+- [Diagnostics](diagnostics.md): `CEDAR001` to `CEDAR013`
 - [Actions and Policies](../policies/README.md): actions, raw and typed policies and the policy manifest

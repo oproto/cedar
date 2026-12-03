@@ -24,7 +24,7 @@ The projects marked "Placeholder." have no design yet.
 | Project | Packaged | Description |
 |---------|----------|-------------|
 | `Oproto.Cedar` | Yes | Core library with the attributes that declare Cedar schema, actions and policies (`CedarNamespace`, `CedarEntity`, `CedarAttribute`, `CedarEnum`, `CedarRecord`, `CedarExternal`, `CedarActions`, `CedarAction`, `CedarPolicy`) and the `Policy` builder for typed policies. |
-| `Oproto.Cedar.SourceGenerator` | Inside `Oproto.Cedar` | Roslyn incremental source generator that emits the Cedar schema fragment, the external references, the action constants and the policy manifest at build time, and reports `CEDAR001` to `CEDAR012`. |
+| `Oproto.Cedar.SourceGenerator` | Inside `Oproto.Cedar` | Roslyn incremental source generator that emits the Cedar schema fragment, the external references, the action constants and the policy manifest at build time, and reports `CEDAR001` to `CEDAR013`. |
 | `Oproto.Cedar.Build` | Inside `Oproto.Cedar` | MSBuild task that writes `<AssemblyName>.cedarschema.json`, `<AssemblyName>.cedarexternals.json` and, when the project has policies, `<AssemblyName>.cedarpolicies.json` to `bin/cedar` after every build. |
 | `Oproto.Cedar.Merge` | Yes | Library for merging fragments from several repositories. Placeholder. |
 | `Oproto.Cedar.Merge.Tool` | Yes | Command-line tool around the merge library. Placeholder. |

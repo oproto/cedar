@@ -218,7 +218,7 @@ public class CedarSourceGeneratorTests
     }
 
     [Fact]
-    public void Properties_AreOptIn_DeclaredOnTheTypeItself_AndInstanceOnly()
+    public void Properties_AreOptIn_DeclaredOrInheritedWithTheAttribute_AndInstanceOnly()
     {
         var run = GeneratorHarness.Run(Sources.Bare("""
             public class Base { [CedarAttribute] public string Inherited { get; set; } = ""; }
@@ -237,7 +237,7 @@ public class CedarSourceGeneratorTests
         using var document = JsonDocument.Parse(run.SchemaJson!);
         document.RootElement.GetProperty("T").GetProperty("entityTypes").GetProperty("Derived")
             .GetProperty("shape").GetProperty("attributes").EnumerateObject().Select(p => p.Name)
-            .Should().Equal("Marked");
+            .Should().Equal("Inherited", "Marked");
     }
 
     [Fact]

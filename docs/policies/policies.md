@@ -212,7 +212,7 @@ The scope arguments can be positional or named. Each is a lambda that makes one 
 
 | Expression | Cedar | Rule |
 |------------|-------|------|
-| `r.Status`, `p.Roles`, `c.MfaPresent` | `resource.Status`, `principal.Roles`, `context.MfaPresent` | The path starts at a lambda parameter and follows properties marked `[CedarAttribute]` that are declared on the type itself. Inherited properties are not exported, so they are not available. |
+| `r.Status`, `p.Roles`, `c.MfaPresent` | `resource.Status`, `principal.Roles`, `context.MfaPresent` | The path starts at a lambda parameter and follows properties marked `[CedarAttribute]` that the type declares or inherits from a base class of the project. |
 | `p`, `r` | `principal`, `resource` | The parameter itself, as an operand of `==` or `!=` with an entity. |
 | `"text"`, `5`, `true`, constants, enum members | `"text"`, `5`, `true`, `"Paid"` | Anything the compiler folds to a constant of type `string`, `char`, `bool` or an integer type up to `long`. |
 | `==`, `!=` | `==`, `!=` | Two operands of one kind: `String`, `Boolean`, `Long` or entity. |

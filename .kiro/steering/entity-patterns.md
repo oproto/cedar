@@ -89,6 +89,40 @@ public class Invoice
 public enum InvoiceStatus { Draft, Sent, Paid }
 ```
 
+## Base classes
+
+```csharp
+// ✅ CORRECT: a plain abstract base shares marked properties. The generator copies them into each derived type.
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+public abstract class CallerContext
+{
+    [CedarAttribute] public string RequestId { get; set; } = "";
+}
+
+[CedarRecord]
+public class ReadContext : CallerContext { }
+
+[CedarEntity]
+public class Invoice : CallerContext
+{
+    [CedarAttribute] public string Number { get; set; } = "";
+}
+```
+
+```csharp skip
+// ❌ INCORRECT: a generic base class with marked properties (CEDAR013), and a hiding property with an inherited name (CEDAR006)
+public abstract class Audited<T> { [CedarAttribute] public string RequestId { get; set; } = ""; }
+[CedarEntity] public class Invoice : Audited<int> { }
+
+public class Base { [CedarAttribute] public string Name { get; set; } = ""; }
+[CedarEntity] public class Receipt : Base { [CedarAttribute] public new string Name { get; set; } = ""; }
+```
+
+Interfaces and stubs are not flattened. A base class of another assembly with marked properties is `CEDAR013`, because Cedar attributes of referenced assemblies are not read.
+
 ## Parents and references to types of other projects
 
 `MemberOf` is declared on the child. A parent type that another project defines is named by a stub or by a qualified string. The generator never defines it.
@@ -294,7 +328,8 @@ public static Policy P => Policy.Permit(
 | Parent type | `MemberOf = typeof(Stub)` or `"Ns::Type"` | `MemberOf = "Type"` |
 | Type of another project | `[CedarExternal("Ns::Type")]` | copying its definition into this project |
 | Floating point | `decimal`, or `Type = CedarType.Long` | `double`, `float` |
-| Nested type | marked properties, or `[CedarRecord]` | a class with no `[CedarAttribute]` property |
+| Nested type | marked properties (declared or inherited), or `[CedarRecord]` | a class with no `[CedarAttribute]` property |
+| Shared fields | a base class of this project with marked properties | a base class of another assembly, a generic base with marked properties |
 | Action | `[CedarAction] const string` or enum member in a `[CedarActions]` type | a `static readonly` field, a string literal in a policy |
 | Action defaults | `[CedarActions(Principal = typeof(Stub), Resource = typeof(Entity))]` | a plain class as principal |
 | Policy name | the member name, or `[CedarPolicy(Name = "...")]` | two policies with one name |
@@ -312,7 +347,8 @@ public static Policy P => Policy.Permit(
 7. **Empty nested type**: a class or struct used as an attribute type needs a `[CedarAttribute]` property or `[CedarRecord]` (`CEDAR007`).
 8. **Invalid action**: an action is a `const string` or an enum member with `[CedarAction]`, and its types are entities, stubs and `[CedarRecord]` types of the project (`CEDAR008`).
 9. **Unsupported typed policy**: string methods, `decimal`, arithmetic, `?:`, variables and `action in` need raw text (`CEDAR009`).
-10. **Unavailable attribute**: only `[CedarAttribute]` properties declared on the type itself, and `c.X` only for the named action's context (`CEDAR010`).
+10. **Unavailable attribute**: only `[CedarAttribute]` properties that the type declares or inherits from a base class of the project, and `c.X` only for the named action's context (`CEDAR010`).
 11. **Wrong scope type**: `Is<T>`, `IsIn`, `In`, `Equals` and `Entity<T>` take an entity or a stub of the project (`CEDAR011`).
 12. **Undeclared action**: a policy names a `[CedarAction]` field, not a string literal (`CEDAR012`).
-13. **Snippets in documentation**: a `csharp` fence that declares Cedar types carries its own `[assembly: CedarNamespace(...)]`.
+13. **Unreadable base class**: a base class of another assembly or a generic one with marked properties, or one that does not resolve (`CEDAR013`).
+14. **Snippets in documentation**: a `csharp` fence that declares Cedar types carries its own `[assembly: CedarNamespace(...)]`.

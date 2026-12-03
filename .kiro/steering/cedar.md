@@ -67,15 +67,40 @@ public sealed class TenantRef
 `CedarType`: `Inferred` (default), `String`, `Long`, `Boolean`, `Decimal`, `Datetime`, `Duration`, `IpAddr`. `CedarPresence`: `Inferred` (default), `Required`, `Optional`.
 
 ## Rules
-- Properties are opt-in: only `[CedarAttribute]` properties declared on the class itself are exported. Static properties and indexers never are.
+- Properties are opt-in: only `[CedarAttribute]` instance properties are exported, the ones the type declares and the ones it inherits from base classes of the project. Static properties and indexers never are.
 - The Cedar attribute name is the C# property name. `Name` overrides it.
 - The Cedar type name is the C# simple name. Entities, records and stubs share one name space per project.
 - `MemberOf` is declared on the child. It takes one parent, a `typeof(...)` of a local entity or stub, or a qualified string such as `"Identity::Tenant"`.
 - A stub emits a reference and no definition. A stub with `[CedarAttribute]` properties declares the shape this project relies on.
 - A property typed as an entity or stub class is an `Entity` reference. A `[CedarRecord]` class is a common type reference. Any other class of the project is an inline `Record`. It needs at least one `[CedarAttribute]` property (`CEDAR007`), or `[CedarRecord]` for an empty record.
 - Nullable (`int?`, `string?`) means optional. `Presence` overrides it. `Type` replaces the whole inferred type.
+- Base classes are flattened for `[CedarEntity]`, `[CedarRecord]` and inline records: the marked properties of every base class up to `object` are part of the derived shape. The base needs no Cedar attribute (a plain abstract class works). An override counts once. A hiding property with the same attribute name is `CEDAR006`. Interfaces and stubs are not flattened.
+- A base class of another assembly or a generic base class that has marked properties is `CEDAR013`. A base without marked properties is fine.
 - `From = typeof(Model)` checks at compile time that each marked property exists on the model with the same type (`CEDAR004`).
 - An enum needs `[CedarEnum]` (`CEDAR003`). It is read from any assembly.
+
+## Shared base class
+
+```csharp
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+// No Cedar attribute on the base. Its marked properties are copied into each derived record or entity.
+public abstract class CallerContext
+{
+    [CedarAttribute] public string RequestId { get; set; } = "";
+}
+
+[CedarRecord]
+public class ReadContext : CallerContext { }                     // RequestId
+
+[CedarRecord]
+public class ApproveContext : CallerContext
+{
+    [CedarAttribute] public bool MfaPresent { get; set; }        // MfaPresent, RequestId
+}
+```
 
 ## Actions
 
@@ -199,7 +224,7 @@ public static class InvoicePolicies
 
 - Scopes (`Policy.Permit` and `Policy.Forbid` take all three lambdas): principal and resource `Any()`, `Is<T>()`, `In(Policy.Entity<G>("id"))`, `IsIn<T, G>(...)`, `Equals(Policy.Entity<T>("id"))`. Action `Any()`, `Equals(<field or enum member>)`. `T` and `G` are `[CedarEntity]` or `[CedarExternal]` types (`CEDAR011`). An action that is not a `[CedarAction]` field is `CEDAR012`.
 - `When` and `Unless` each write one `when {}` or `unless {}` clause, in call order. `When<TContext>((p, r, c) => ...)` needs the type written, and reads `c.X` only when the action scope is `Equals(<action with that Context>)` (`CEDAR010`).
-- Conditions: attribute paths from `p`, `r`, `c` through `[CedarAttribute]` properties declared on the type itself, constants (string, bool, integers, enum members), `==` and `!=` on one kind (string, bool, long, enum, entity), `<` `<=` `>` `>=` on `Long`, `&&`, `||`, `!`, a bare bool attribute, `set.Contains(x)`, `Policy.Has(attribute)` and `Policy.Entity<T>("id")`. An enum needs `[CedarEnum]`. The call `.Contains` on an array needs `using System.Linq;`.
+- Conditions: attribute paths from `p`, `r`, `c` through `[CedarAttribute]` properties of the type, inherited ones included, constants (string, bool, integers, enum members), `==` and `!=` on one kind (string, bool, long, enum, entity), `<` `<=` `>` `>=` on `Long`, `&&`, `||`, `!`, a bare bool attribute, `set.Contains(x)`, `Policy.Has(attribute)` and `Policy.Entity<T>("id")`. An enum needs `[CedarEnum]`. The call `.Contains` on an array needs `using System.Linq;`.
 - Anything else, including `decimal`, `datetime`, `ipaddr`, string methods, arithmetic, `?:`, variables, helper methods and `action in`, is `CEDAR009`. Write that policy as raw text.
 - The manifest has `kind: "template"` for raw text with `?principal` or `?resource`, and `"static"` otherwise. The statements have no annotations.
 
@@ -271,6 +296,7 @@ All are errors. Any error suppresses `CedarFragment` and `CedarActionNames`.
 | `CEDAR010` | A typed policy reads an attribute that the type does not export, or a context that the action scope does not provide |
 | `CEDAR011` | A type in a typed policy scope or `Entity<T>` is not a local entity or stub |
 | `CEDAR012` | The action of a typed policy is not a `[CedarAction]` field of a `[CedarActions]` type |
+| `CEDAR013` | A base class of another assembly, or a generic base class, has marked properties, or a base does not resolve |
 
 ## Validate the output
 Deep-merge the fragments with `jq -s '.[0] * .[1]' a.cedarschema.json b.cedarschema.json` as a stand-in for the merge tool. Join the policy statements with `jq -r '[.policies[].statement] | join("\n\n")' x.cedarpolicies.json > policies.cedar`. Then run `cedar validate --schema merged.json --schema-format json --policies policies.cedar`. A reference to a type that no fragment defines fails with `failed to resolve type`. `tests/fixtures/cedar/validate.sh` does this for the example.

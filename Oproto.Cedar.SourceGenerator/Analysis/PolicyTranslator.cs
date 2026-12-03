@@ -516,9 +516,10 @@ internal sealed class PolicyTranslator
         }
 
         ExportedProperty? exported = null;
-        foreach (var candidate in TypeMapper.GetExportedProperties(owner))
+        var root = TypeMapper.OriginalRoot(property);
+        foreach (var candidate in TypeMapper.GetExportedProperties(owner, _assembly, TypeMapper.Flattens(owner), out _))
         {
-            if (SymbolEqualityComparer.Default.Equals(candidate.Symbol, property))
+            if (SymbolEqualityComparer.Default.Equals(TypeMapper.OriginalRoot(candidate.Symbol), root))
             {
                 exported = candidate;
                 break;
@@ -541,16 +542,16 @@ internal sealed class PolicyTranslator
         return PathValue.ForAttribute(receiverText, attribute, property.Type, cedar, receiver.Root);
     }
 
-    private static string NotExported(INamedTypeSymbol owner, IPropertySymbol property)
+    private string NotExported(INamedTypeSymbol owner, IPropertySymbol property)
     {
-        if (!SymbolEqualityComparer.Default.Equals(property.ContainingType, owner))
-        {
-            return "the property is declared on '" + TypeMapper.Display(property.ContainingType) + "', and inherited properties are not exported";
-        }
-
-        if (TypeMapper.FindAttribute(owner, TypeMapper.CedarExternalName) is { } external)
+        if (!TypeMapper.Flattens(owner) && TypeMapper.FindAttribute(owner, TypeMapper.CedarExternalName) is { } external)
         {
             return "the stub '" + TypeMapper.ReadExternalName(external) + "' does not declare it. Add the property to the stub with [CedarAttribute]";
+        }
+
+        if (!ActionAnalyzer.IsLocal(property.ContainingType, _assembly))
+        {
+            return "the property is declared on '" + TypeMapper.Display(property.ContainingType) + "' in another assembly, and Cedar attributes of referenced assemblies are not read yet";
         }
 
         return "the property is not marked [CedarAttribute], so it is not part of the schema";

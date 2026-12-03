@@ -116,6 +116,8 @@ public class GoldenTests
     [InlineData("policies-typed.cedarexternals.json")]
     [InlineData("policies-typed.cedarpolicies.json")]
     [InlineData("policies-example.cedarpolicies.json")]
+    [InlineData("inheritance.cedarschema.json")]
+    [InlineData("inheritance.cedarexternals.json")]
     [InlineData("example.cedarschema.json")]
     [InlineData("example.cedarexternals.json")]
     [InlineData("example.cedarpolicies.json")]
