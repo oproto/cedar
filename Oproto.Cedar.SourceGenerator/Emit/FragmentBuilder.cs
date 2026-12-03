@@ -5,8 +5,9 @@ using Oproto.Cedar.SourceGenerator.Model;
 namespace Oproto.Cedar.SourceGenerator.Emit;
 
 /// <summary>
-/// Combines the declarations of a project into the two output documents: the Cedar JSON schema fragment, which
-/// <c>cedar validate</c> reads as is, and the file of external references, which only the merge tool reads.
+/// Combines the declarations of a project into the output documents: the Cedar JSON schema fragment, which
+/// <c>cedar validate</c> reads as is, the file of external references, which only the merge tool reads, and, when the project
+/// declares policies, the policy manifest with the Cedar text of every policy.
 /// Everything is sorted ordinally, so the output does not depend on the order the compiler visits files in.
 /// </summary>
 internal static class FragmentBuilder
@@ -15,6 +16,8 @@ internal static class FragmentBuilder
         EquatableArray<CedarTypeModel> entities,
         EquatableArray<CedarTypeModel> records,
         EquatableArray<CedarTypeModel> externals,
+        EquatableArray<ActionContainerModel> containers,
+        EquatableArray<PolicyModel> policies,
         NamespaceInfo namespaceInfo)
     {
         var all = new List<CedarTypeModel>();
@@ -23,7 +26,7 @@ internal static class FragmentBuilder
         all.AddRange(externals);
 
         // Nothing declared: no output and no diagnostic, whether or not a namespace is declared.
-        if (all.Count == 0)
+        if (all.Count == 0 && containers.IsEmpty && policies.IsEmpty)
         {
             return FragmentResult.Empty;
         }
@@ -34,16 +37,32 @@ internal static class FragmentBuilder
             diagnostics.AddRange(model.Diagnostics);
         }
 
-        // CEDAR001: reported once, on the first Cedar type. There is no fallback namespace; the empty string below only
+        var actions = new List<ActionModel>();
+        foreach (var container in containers)
+        {
+            diagnostics.AddRange(container.Diagnostics);
+            actions.AddRange(container.Actions);
+        }
+
+        foreach (var policy in policies)
+        {
+            diagnostics.AddRange(policy.Diagnostics);
+        }
+
+        // CEDAR001: reported once, on the first Cedar declaration. There is no fallback namespace; the empty string below only
         // lets the remaining checks run, so that one build reports as many problems as possible.
         var ns = namespaceInfo.Name ?? string.Empty;
         if (namespaceInfo.Name is null)
         {
-            var first = all.OrderBy(model => model.Location, LocationComparer).First();
-            diagnostics.Add(DiagnosticInfo.Create(Descriptors.MissingNamespace, first.Location));
+            var locations = all.Select(model => model.Location)
+                .Concat(containers.Select(container => container.Location))
+                .Concat(policies.Select(policy => policy.Location));
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.MissingNamespace, locations.OrderBy(location => location, LocationComparer).First()));
         }
 
         CheckDuplicateNames(all, ns, diagnostics);
+        CheckDuplicateActions(actions, containers, diagnostics);
+        CheckDuplicatePolicies(policies, diagnostics);
         var stringForms = new SortedSet<string>(StringComparer.Ordinal);
         var parents = ResolveMemberOf(entities, externals, ns, diagnostics, stringForms);
         CheckRecordCycles(records, diagnostics);
@@ -58,14 +77,18 @@ internal static class FragmentBuilder
         // A fragment with an error must not look usable.
         if (ordered.Any(diagnostic => diagnostic.Descriptor.DefaultSeverity == DiagnosticSeverity.Error))
         {
-            return new FragmentResult(new EquatableArray<DiagnosticInfo>(ordered), null, null, null);
+            return new FragmentResult(new EquatableArray<DiagnosticInfo>(ordered), null, null, null, default, null);
         }
 
+        var sortedActions = actions.OrderBy(action => action.Name, StringComparer.Ordinal).ToList();
         return new FragmentResult(
             new EquatableArray<DiagnosticInfo>(ordered),
             ns,
-            WriteSchema(ns, entities, records, parents),
-            WriteExternals(ns, externals, stringForms));
+            WriteSchema(ns, entities, records, parents, sortedActions),
+            WriteExternals(ns, externals, stringForms),
+            // The source positions are not part of the result, so moving a declaration does not generate the constants again.
+            sortedActions.Select(action => action with { Location = null }).ToEquatableArray(),
+            policies.IsEmpty ? null : WritePolicies(ns, policies));
     }
 
     /// <summary><c>Billing::Invoice</c>. With an empty namespace the name is returned as is.</summary>
@@ -133,6 +156,39 @@ internal static class FragmentBuilder
             for (var i = 1; i < declarations.Count; i++)
             {
                 diagnostics.Add(DiagnosticInfo.Create(Descriptors.DuplicateName, declarations[i].Location, "Cedar type name", pair.Key, string.Empty));
+            }
+        }
+    }
+
+    // CEDAR006: the actions of a project share one name space, and the types that carry [CedarActions] must have distinct
+    // simple names, because the generated constants are nested classes of one class.
+    private static void CheckDuplicateActions(List<ActionModel> actions, EquatableArray<ActionContainerModel> containers, List<DiagnosticInfo> diagnostics)
+    {
+        foreach (var group in actions.GroupBy(action => action.Name, StringComparer.Ordinal))
+        {
+            // The first declaration by file path and position is the original. Every later one is reported.
+            foreach (var action in group.OrderBy(action => action.Location, LocationComparer).Skip(1))
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Descriptors.DuplicateName, action.Location, "Action name", group.Key, string.Empty));
+            }
+        }
+        foreach (var group in containers.GroupBy(container => container.Name, StringComparer.Ordinal))
+        {
+            foreach (var container in group.OrderBy(container => container.Location, LocationComparer).Skip(1))
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Descriptors.DuplicateName, container.Location, "Action container name", group.Key, string.Empty));
+            }
+        }
+    }
+    // CEDAR006: the policies of a project share one name space, separate from the type names and the action names.
+    private static void CheckDuplicatePolicies(EquatableArray<PolicyModel> policies, List<DiagnosticInfo> diagnostics)
+    {
+        foreach (var group in policies.GroupBy(policy => policy.Name, StringComparer.Ordinal))
+        {
+            // The first declaration by file path and position is the original. Every later one is reported.
+            foreach (var policy in group.OrderBy(policy => policy.Location, LocationComparer).Skip(1))
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Descriptors.DuplicateName, policy.Location, "Policy name", group.Key, string.Empty));
             }
         }
     }
@@ -290,7 +346,8 @@ internal static class FragmentBuilder
         string ns,
         EquatableArray<CedarTypeModel> entities,
         EquatableArray<CedarTypeModel> records,
-        Dictionary<string, string> parents)
+        Dictionary<string, string> parents,
+        List<ActionModel> actions)
     {
         var writer = new CedarJsonWriter();
         writer.StartObject();
@@ -333,12 +390,69 @@ internal static class FragmentBuilder
 
         writer.EndObject();
 
-        // Cedar requires "actions" in every namespace. Actions are not generated yet.
+        // Cedar requires "actions" in every namespace. appliesTo always has both type lists, because the Cedar CLI rejects a
+        // missing list and accepts an empty one. The context is written only when the action declares one.
         writer.WritePropertyName("actions");
         writer.StartObject();
+        foreach (var action in actions)
+        {
+            writer.WritePropertyName(action.Name);
+            writer.StartObject();
+            writer.WritePropertyName("appliesTo");
+            writer.StartObject();
+            WriteEntityTypes(writer, "principalTypes", ns, action.Principal);
+            WriteEntityTypes(writer, "resourceTypes", ns, action.Resource);
+            if (action.Context is { } context)
+            {
+                writer.WritePropertyName("context");
+                writer.StartObject();
+                writer.WriteString("type", Qualify(ns, context.Name));
+                writer.EndObject();
+            }
+            writer.EndObject();
+            writer.EndObject();
+        }
         writer.EndObject();
 
         writer.EndObject();
+        writer.EndObject();
+        return writer.ToString();
+    }
+
+    private static void WriteEntityTypes(CedarJsonWriter writer, string name, string ns, EntityRefExpr? entity)
+    {
+        writer.WritePropertyName(name);
+        writer.StartArray();
+        if (entity is not null)
+        {
+            writer.WriteString(entity.IsLocal ? Qualify(ns, entity.Name) : entity.Name);
+        }
+        writer.EndArray();
+    }
+    // The policy manifest goes in a third file. It carries the Cedar text of every policy and the name that the text does not,
+    // because a name is not written into the statement as an annotation.
+    private static string WritePolicies(string ns, EquatableArray<PolicyModel> policies)
+    {
+        var writer = new CedarJsonWriter();
+        writer.StartObject();
+        writer.WriteString("namespace", ns);
+        writer.WritePropertyName("policies");
+        writer.StartArray();
+        foreach (var policy in policies.OrderBy(model => model.Name, StringComparer.Ordinal))
+        {
+            writer.StartObject();
+            writer.WriteString("name", policy.Name);
+            writer.WriteString("kind", policy.IsTemplate ? "template" : "static");
+            if (policy.Description is not null)
+            {
+                writer.WriteString("description", policy.Description);
+            }
+
+            writer.WriteString("statement", policy.Statement ?? string.Empty);
+            writer.EndObject();
+        }
+
+        writer.EndArray();
         writer.EndObject();
         return writer.ToString();
     }

@@ -1,6 +1,6 @@
 # Entity Patterns
 
-This steering file describes the patterns that work with the Oproto.Cedar source generator, and the common mistakes. Only the schema side exists: actions and policies are not implemented. See [cedar.md](cedar.md) for the API reference.
+This steering file describes the patterns that work with the Oproto.Cedar source generator, and the common mistakes. It covers the schema, actions and policies. See [cedar.md](cedar.md) for the API reference.
 
 ## Namespace
 
@@ -201,6 +201,88 @@ public class Invoice
 [CedarRecord] public class Invoice { }
 ```
 
+## Actions
+
+```csharp
+// ✅ CORRECT: a [CedarAction] constant or enum member in a [CedarActions] type
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarExternal("Identity::User")]
+public sealed class UserRef { }
+
+[CedarEntity]
+public class Invoice { }
+
+[CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+}
+```
+
+```csharp skip
+// ❌ INCORRECT: a field that is not a const string, and a principal that is not an entity or a stub (CEDAR008)
+[CedarActions(Principal = typeof(string))]
+public static class InvoiceActions
+{
+    [CedarAction] public static readonly string Read = "readInvoice";
+}
+```
+
+## Policies
+
+```csharp
+// ✅ CORRECT: raw text for a feature the typed form lacks (decimal), typed for the rest
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarEntity]
+public class Invoice
+{
+    [CedarAttribute] public bool Locked { get; set; }
+}
+
+[CedarActions(Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+}
+
+public static class InvoicePolicies
+{
+    [CedarPolicy]
+    public const string BigInvoices = """
+        permit (principal, action == Billing::Action::"readInvoice", resource is Billing::Invoice)
+        when { resource.Total.greaterThan(decimal("100.0")) };
+        """;
+
+    [CedarPolicy]
+    public static Policy OpenInvoices => Policy.Permit(
+            principal: p => p.Any(),
+            action: a => a.Equals(InvoiceActions.Read),
+            resource: r => r.Is<Invoice>())
+        .When((p, r) => !r.Locked);
+}
+```
+
+```csharp skip
+// ❌ INCORRECT: a string literal as the action (CEDAR012), a string method in a condition (CEDAR009)
+[CedarPolicy]
+public static Policy P => Policy.Permit(
+        principal: p => p.Any(),
+        action: a => a.Equals("readInvoice"),
+        resource: r => r.Is<Invoice>())
+    .When((p, r) => r.Number.StartsWith("INV"));
+```
+
+```csharp skip
+// ❌ INCORRECT: a property that is not marked [CedarAttribute] (CEDAR010)
+.When((p, r) => r.CustomerTaxId == "none")
+```
+
 ## Quick reference
 
 | Pattern | Correct | Incorrect |
@@ -213,6 +295,12 @@ public class Invoice
 | Type of another project | `[CedarExternal("Ns::Type")]` | copying its definition into this project |
 | Floating point | `decimal`, or `Type = CedarType.Long` | `double`, `float` |
 | Nested type | marked properties, or `[CedarRecord]` | a class with no `[CedarAttribute]` property |
+| Action | `[CedarAction] const string` or enum member in a `[CedarActions]` type | a `static readonly` field, a string literal in a policy |
+| Action defaults | `[CedarActions(Principal = typeof(Stub), Resource = typeof(Entity))]` | a plain class as principal |
+| Policy name | the member name, or `[CedarPolicy(Name = "...")]` | two policies with one name |
+| Typed policy | static property or method with an expression body that starts with `Policy.Permit` or `Policy.Forbid` | a block body, a helper call, an instance member |
+| Policy outside the typed form | a `const string` with raw Cedar text | `decimal`, `like`, `action in` in a typed condition |
+| Context in a condition | `.When<RequestContext>((p, r, c) => c.X)` with `a.Equals(<action with that Context>)` | `c.X` with `a.Any()` |
 
 ## Common mistakes
 1. **No namespace**: a project with Cedar types needs `[assembly: CedarNamespace(...)]` (`CEDAR001`).
@@ -222,4 +310,9 @@ public class Invoice
 5. **Bad `MemberOf`**: use a stub of this project or a qualified name (`CEDAR005`).
 6. **Duplicate names**: types and attributes need unique Cedar names (`CEDAR006`).
 7. **Empty nested type**: a class or struct used as an attribute type needs a `[CedarAttribute]` property or `[CedarRecord]` (`CEDAR007`).
-8. **Snippets in documentation**: a `csharp` fence that declares Cedar types carries its own `[assembly: CedarNamespace(...)]`.
+8. **Invalid action**: an action is a `const string` or an enum member with `[CedarAction]`, and its types are entities, stubs and `[CedarRecord]` types of the project (`CEDAR008`).
+9. **Unsupported typed policy**: string methods, `decimal`, arithmetic, `?:`, variables and `action in` need raw text (`CEDAR009`).
+10. **Unavailable attribute**: only `[CedarAttribute]` properties declared on the type itself, and `c.X` only for the named action's context (`CEDAR010`).
+11. **Wrong scope type**: `Is<T>`, `IsIn`, `In`, `Equals` and `Entity<T>` take an entity or a stub of the project (`CEDAR011`).
+12. **Undeclared action**: a policy names a `[CedarAction]` field, not a string literal (`CEDAR012`).
+13. **Snippets in documentation**: a `csharp` fence that declares Cedar types carries its own `[assembly: CedarNamespace(...)]`.

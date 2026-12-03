@@ -2,11 +2,11 @@
 title: "Diagnostics"
 category: "schema"
 order: 14
-keywords: ["diagnostics", "CEDAR001", "CEDAR002", "CEDAR003", "CEDAR004", "CEDAR005", "CEDAR006", "CEDAR007", "errors"]
+keywords: ["diagnostics", "CEDAR001", "CEDAR002", "CEDAR003", "CEDAR004", "CEDAR005", "CEDAR006", "CEDAR007", "CEDAR008", "CEDAR009", "CEDAR010", "CEDAR011", "CEDAR012", "errors"]
 ---
 [Documentation](../README.md) > [Cedar Schema](README.md) > Diagnostics
 # Diagnostics
-The source generator reports seven diagnostics. All of them are errors, and the generator emits no `CedarFragment` while one exists, so a broken fragment never looks usable. The help link of each diagnostic points to the heading with its ID on this page.
+The source generator reports twelve diagnostics. All of them are errors, and the generator emits no `CedarFragment` while one exists, so a broken fragment never looks usable. The help link of each diagnostic points to the heading with its ID on this page.
 
 | ID | Title |
 |----|-------|
@@ -17,11 +17,16 @@ The source generator reports seven diagnostics. All of them are errors, and the 
 | [CEDAR005](#cedar005) | MemberOf is not a valid parent type |
 | [CEDAR006](#cedar006) | Cedar name is declared more than once |
 | [CEDAR007](#cedar007) | Attribute type has no Cedar properties |
+| [CEDAR008](#cedar008) | Action declaration is not valid |
+| [CEDAR009](#cedar009) | Policy declaration or expression is not supported |
+| [CEDAR010](#cedar010) | Policy attribute is not available |
+| [CEDAR011](#cedar011) | Policy type is not a Cedar entity or stub |
+| [CEDAR012](#cedar012) | Action is not declared |
 
 In the documentation validator a generator error fails a snippet with the cause `generator`, reported on the first line of the block. Each example below that is meant to fail is a `csharp skip` fence marked with ❌.
 
 ## CEDAR001
-**Cedar namespace is missing.** The project declares an entity, record or stub and has no `[assembly: CedarNamespace(...)]`. The generator reports it once, on the first Cedar type (ordered by file path, then position). `[assembly: CedarNamespace(null)]` and an argument that is not a string count as missing.
+**Cedar namespace is missing.** The project declares an entity, record, stub, action type (`[CedarActions]`) or policy (`[CedarPolicy]`) and has no `[assembly: CedarNamespace(...)]`. The generator reports it once, on the first of these declarations (ordered by file path, then position). `[assembly: CedarNamespace(null)]` and an argument that is not a string count as missing.
 
 ```csharp skip
 // ❌ No namespace for the project
@@ -179,7 +184,7 @@ public class Invoice { }
 ```
 
 ## CEDAR006
-**Cedar name is declared more than once.** Entities, records and stubs share one name space per project, and the names are fully qualified. The first declaration by file path and position is the original, and every later one is reported on its type identifier. The same check applies to the attributes of one type, by resolved name (`Name`, or the property name), reported on the property. Nested types use their simple name, so `A.Item` and `B.Item` collide.
+**Cedar name is declared more than once.** Entities, records and stubs share one name space per project, and the names are fully qualified. Action names, the types that carry `[CedarActions]` and policy names are three more name spaces, and the message names the kind: "Action name", "Action container name" and "Policy name". A policy may have the name of a type or an action. Policy names are compared with ordinal comparison, so `Read` and `read` are different. The first declaration by file path and position is the original, and every later one is reported on its type identifier. The same check applies to the attributes of one type, by resolved name (`Name`, or the property name), reported on the property. Nested types use their simple name, so `A.Item` and `B.Item` collide.
 
 ```csharp skip
 using Oproto.Cedar;
@@ -278,5 +283,296 @@ public class Marker { }
 public class Invoice
 {
     [CedarAttribute] public Marker Flag { get; set; } = new();
+}
+```
+
+## CEDAR008
+**Action declaration is not valid.** The message starts with the action name (`Action 'readInvoice': ...`) and says what is wrong:
+
+- A `[CedarAction]` field of a `[CedarActions]` type is not a `const string` (or an enum member), or its value is empty. Reported on the field.
+- `Principal` or `Resource` names a type that is not a `[CedarEntity]` or `[CedarExternal]` type of this project. Reported on the argument. A type of another assembly counts as not of this project.
+- `Context` names a type that is not a `[CedarRecord]` of this project. Reported on the argument.
+
+A bad default of `[CedarActions]` is reported once for the container, with the container name in the message, and not once per action.
+
+```csharp skip
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+public class Money
+{
+    [CedarAttribute] public decimal Amount { get; set; }
+}
+
+[CedarEntity]
+public class Invoice { }
+
+// ❌ CEDAR008: 'Money' is not a [CedarEntity] or [CedarExternal] type of this project
+[CedarActions(Principal = typeof(Money), Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+}
+```
+
+**Fix.** Name an entity or a stub as the principal. Use a `const string` with a value for every action.
+
+```csharp
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarExternal("Identity::User")]
+public sealed class UserRef { }
+
+[CedarEntity]
+public class Invoice { }
+
+[CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+}
+```
+
+## CEDAR009
+**Policy declaration or expression is not supported.** The message starts with the policy name (`Policy 'P': ...`) and ends with "Use raw Cedar text ([CedarPolicy] on a const string) for this policy.", except for an empty `Name`. It is reported for:
+
+- A member that is not a policy: a `static readonly string`, an instance member, a getter with a block, a block-bodied method, a field of type `Policy`. A policy is a `const string` field, or a static property or method that returns `Policy`.
+- Empty policy text, or an empty `Name`.
+- A typed policy whose chain does not start with `Policy.Permit` or `Policy.Forbid`, a scope that is not one call on its own parameter, and any expression outside the [allowed set](../policies/policies.md#conditions): string methods, arithmetic, `decimal` and other extension values, `?:`, local variables, an enum without `[CedarEnum]`.
+
+A typed policy reports its first problem only, on the offending expression.
+
+```csharp skip
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarEntity]
+public class Invoice
+{
+    [CedarAttribute] public string Number { get; set; } = "";
+}
+
+[CedarActions(Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+}
+
+public static class InvoicePolicies
+{
+    [CedarPolicy]
+    public static Policy NumberedInvoices => Policy.Permit(
+            principal: p => p.Any(),
+            action: a => a.Equals(InvoiceActions.Read),
+            resource: r => r.Is<Invoice>())
+        // ❌ CEDAR009: the call 'r.Number.StartsWith("INV")' is not supported
+        .When((p, r) => r.Number.StartsWith("INV"));
+}
+```
+
+**Fix.** Write the policy as raw Cedar text.
+
+```csharp
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+public static class InvoicePolicies
+{
+    [CedarPolicy]
+    public const string NumberedInvoices = """
+        permit (
+            principal,
+            action == Billing::Action::"readInvoice",
+            resource is Billing::Invoice
+        )
+        when { resource.Number like "INV*" };
+        """;
+}
+```
+
+## CEDAR010
+**Policy attribute is not available.** A typed policy reads `p.X`, `r.X` or `c.X`, and the type does not export `X`. The message names the attribute, the type and the reason:
+
+- The property is not marked `[CedarAttribute]`.
+- The property is declared on a base class. Only properties declared on the type itself are exported.
+- A stub does not declare the property, or the type belongs to another assembly.
+- The property has no Cedar type. The error on its declaration (`CEDAR002`) comes first.
+- `c.X` is read and the action scope is not `a.Equals(<an action with a Context>)`, or the type argument of `When<TContext>` is not the context of that action.
+
+Reported on the member access that failed.
+
+```csharp skip
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarEntity]
+public class Invoice
+{
+    [CedarAttribute] public string Number { get; set; } = "";
+    public string CustomerTaxId { get; set; } = "";
+}
+
+[CedarActions(Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+}
+
+public static class InvoicePolicies
+{
+    [CedarPolicy]
+    public static Policy TaxIdKnown => Policy.Permit(
+            principal: p => p.Any(),
+            action: a => a.Equals(InvoiceActions.Read),
+            resource: r => r.Is<Invoice>())
+        // ❌ CEDAR010: attribute 'CustomerTaxId' is not available on 'Invoice': not marked [CedarAttribute]
+        .When((p, r) => r.CustomerTaxId == "none");
+}
+```
+
+**Fix.** Mark the property with `[CedarAttribute]`, so the schema has it too.
+
+```csharp
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarEntity]
+public class Invoice
+{
+    [CedarAttribute] public string Number { get; set; } = "";
+    [CedarAttribute] public string CustomerTaxId { get; set; } = "";
+}
+
+[CedarActions(Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+}
+
+public static class InvoicePolicies
+{
+    [CedarPolicy]
+    public static Policy TaxIdKnown => Policy.Permit(
+            principal: p => p.Any(),
+            action: a => a.Equals(InvoiceActions.Read),
+            resource: r => r.Is<Invoice>())
+        .When((p, r) => r.CustomerTaxId == "none");
+}
+```
+
+## CEDAR011
+**Policy type is not a Cedar entity or stub.** The type argument of `Entity<T>`, `Is<T>`, `IsIn<T, TParent>`, `In` or `Equals<T>` in a typed policy is not a `[CedarEntity]` or `[CedarExternal]` type of this project. Reported on the type argument.
+
+```csharp skip
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarEntity]
+public class Invoice { }
+
+public class Plain { }
+
+[CedarActions(Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+}
+
+public static class InvoicePolicies
+{
+    [CedarPolicy]
+    public static Policy AnyRead => Policy.Permit(
+        principal: p => p.Any(),
+        action: a => a.Equals(InvoiceActions.Read),
+        // ❌ CEDAR011: 'Plain' is not a [CedarEntity] or [CedarExternal] type of this project
+        resource: r => r.Is<Plain>());
+}
+```
+
+**Fix.** Use an entity or a stub of the project.
+
+```csharp
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarEntity]
+public class Invoice { }
+
+[CedarActions(Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+}
+
+public static class InvoicePolicies
+{
+    [CedarPolicy]
+    public static Policy AnyRead => Policy.Permit(
+        principal: p => p.Any(),
+        action: a => a.Equals(InvoiceActions.Read),
+        resource: r => r.Is<Invoice>());
+}
+```
+
+## CEDAR012
+**Action is not declared.** The action scope of a typed policy is not a field marked `[CedarAction]` of a type marked `[CedarActions]` (or an enum member of such a type). A string literal, a field of an ordinary class, a `[CedarAction]` field outside a `[CedarActions]` type and a constant of another assembly are not actions. Reported on the argument.
+
+```csharp skip
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarEntity]
+public class Invoice { }
+
+[CedarActions(Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+}
+
+public static class InvoicePolicies
+{
+    [CedarPolicy]
+    public static Policy AnyRead => Policy.Permit(
+        principal: p => p.Any(),
+        // ❌ CEDAR012: '"readInvoice"' is not an action
+        action: a => a.Equals("readInvoice"),
+        resource: r => r.Is<Invoice>());
+}
+```
+
+**Fix.** Reference the declared constant.
+
+```csharp
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarEntity]
+public class Invoice { }
+
+[CedarActions(Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+}
+
+public static class InvoicePolicies
+{
+    [CedarPolicy]
+    public static Policy AnyRead => Policy.Permit(
+        principal: p => p.Any(),
+        action: a => a.Equals(InvoiceActions.Read),
+        resource: r => r.Is<Invoice>());
 }
 ```

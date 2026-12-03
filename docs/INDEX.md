@@ -8,16 +8,26 @@ keywords: ["index", "topics", "alphabetical", "reference"]
 # Documentation Index
 Alphabetical index of what the Oproto.Cedar documentation covers today.
 ## A
-**API draft (actions and policies, not implemented)**
+**Actions (`CedarActions`, `CedarAction`)**
+- [Actions](policies/actions.md)
+
+**API draft**
 - [API Draft](design/api-draft.md)
 **Attributes (`CedarAttribute`, `CedarEntity`, `CedarEnum`, `CedarNamespace`, `CedarRecord`)**
 - [Declaring Entities](schema/declaring-entities.md)
+
+**Attributes (`CedarActions`, `CedarAction`, `CedarPolicy`)**
+- [Actions](policies/actions.md)
+- [Policies](policies/policies.md)
 ## B
 **Building from source**
 - [Getting Started](getting-started/README.md#build-from-source)
 ## C
 **CedarFragment (generated class)**
 - [Cedar Schema](schema/README.md#how-it-works)
+**CedarActionNames (generated constants)**
+- [Actions](policies/actions.md#the-generated-constants)
+
 **CedarExternal and stubs**
 - [External References](schema/external-references.md)
 **Contributing**
@@ -27,11 +37,14 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 - [Design Decisions](design/README.md)
 **Deferred work**
 - [Roadmap](ROADMAP.md)
-**Diagnostics (CEDAR001 to CEDAR007)**
+**Diagnostics (CEDAR001 to CEDAR012)**
 - [Diagnostics](schema/diagnostics.md)
 **Documentation changelog**
 - [Documentation Changelog](DOCUMENTATION_CHANGELOG.md)
 ## E
+**Entity references in policies (`Policy.Entity<T>`)**
+- [Policies](policies/policies.md#scopes)
+
 **Entities**
 - [Declaring Entities](schema/declaring-entities.md)
 **Enums**
@@ -42,6 +55,9 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 **From (model link)**
 - [Declaring Entities](schema/declaring-entities.md#checking-against-a-model-with-from)
 ## M
+**Manifest, policy (`.cedarpolicies.json`)**
+- [Policy manifest](policies/README.md#the-policy-manifest)
+
 **MemberOf**
 - [External References](schema/external-references.md#memberof-is-declared-on-the-child)
 ## N
@@ -51,9 +67,16 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 **Build task (`GenerateCedarFragment`, `CedarFragmentOutputDirectory`)**
 - [Cedar Schema](schema/README.md#where-the-files-are-written)
 
-**Output files (`.cedarschema.json`, `.cedarexternals.json`)**
+**Output files (`.cedarschema.json`, `.cedarexternals.json`, `.cedarpolicies.json`)**
 - [Cedar Schema](schema/README.md#where-the-files-are-written)
-- [Cedar Schema](schema/README.md#the-two-output-files)
+- [Cedar Schema](schema/README.md#the-output-files)
+## P
+**Policies (`CedarPolicy`, `Policy.Permit`, `Policy.Forbid`)**
+- [Policies](policies/policies.md)
+
+**Policy manifest (`PoliciesJson`)**
+- [Policy manifest](policies/README.md#the-policy-manifest)
+
 ## Q
 **Quick start**
 - [Getting Started](getting-started/README.md#declare-a-schema)

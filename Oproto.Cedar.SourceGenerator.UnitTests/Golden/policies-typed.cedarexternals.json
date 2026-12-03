@@ -1,0 +1,28 @@
+{
+  "namespace": "Billing",
+  "externalTypes": [
+    {
+      "name": "Identity::Group"
+    },
+    {
+      "name": "Identity::Tenant"
+    },
+    {
+      "name": "Identity::User",
+      "attributes": {
+        "Department": {
+          "type": "String"
+        },
+        "Level": {
+          "type": "Long"
+        },
+        "Roles": {
+          "type": "Set",
+          "element": {
+            "type": "String"
+          }
+        }
+      }
+    }
+  ]
+}

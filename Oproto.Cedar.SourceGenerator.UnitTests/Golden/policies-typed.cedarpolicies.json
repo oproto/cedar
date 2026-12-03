@@ -1,0 +1,46 @@
+{
+  "namespace": "Billing",
+  "policies": [
+    {
+      "name": "ApproveWithMfa",
+      "kind": "static",
+      "statement": "permit (\n    principal is Identity::User,\n    action == Billing::Action::\"approveInvoice\",\n    resource is Billing::Invoice\n)\nwhen { context.MfaPresent && context.Attempts < 3 && principal.Roles.contains(\"approver\") }\nunless { resource.Locked || resource has Notes && resource.Notes == \"hold\" };"
+    },
+    {
+      "name": "NoVoidOfUrgentInvoices",
+      "kind": "static",
+      "statement": "forbid (\n    principal,\n    action == Billing::Action::\"Void\",\n    resource is Billing::Invoice\n)\nwhen { resource.Priority >= 5 && resource.Quantity > 0 }\nwhen { resource.Quantity <= 100 || resource.Quantity != 50 && resource.Quantity == 7 && resource.Quantity >= -1 };"
+    },
+    {
+      "name": "NotInOslo",
+      "kind": "static",
+      "statement": "permit (\n    principal is Identity::User,\n    action == Billing::Action::\"readInvoice\",\n    resource is Billing::Invoice\n)\nwhen { !(resource.BillTo.City == \"Oslo\" || resource.BillTo.Country == \"NO\") && resource.Tags.contains(\"hold\") }\nwhen { (resource.Locked || resource has Notes) && principal.Level >= 3 && !(resource has \"ship-to\") }\nwhen { principal.Department == resource.Owner.Department }\nunless { !resource.Locked };"
+    },
+    {
+      "name": "OwnerCanRead",
+      "kind": "static",
+      "statement": "permit (\n    principal is Identity::User,\n    action == Billing::Action::\"readInvoice\",\n    resource is Billing::Invoice\n)\nwhen { principal == resource.Owner };"
+    },
+    {
+      "name": "QuotedNames",
+      "kind": "static",
+      "statement": "permit (\n    principal,\n    action == Billing::Action::\"readInvoice\",\n    resource is Billing::Invoice\n)\nwhen { resource has \"ship-to\" && resource[\"ship-to\"] == \"a\\\"b\\\\c\\u{a}d\" };"
+    },
+    {
+      "name": "SpecificInvoice",
+      "kind": "static",
+      "statement": "permit (\n    principal in Identity::Group::\"admins\",\n    action,\n    resource == Billing::Invoice::\"inv-1\"\n)\nwhen { principal == Identity::User::\"alice\" };"
+    },
+    {
+      "name": "TenantInvoices",
+      "kind": "static",
+      "statement": "permit (\n    principal,\n    action,\n    resource is Billing::Invoice in Identity::Tenant::\"acme\"\n)\nwhen { resource.Locked == false || resource.Status == \"Draft\" };"
+    },
+    {
+      "name": "finance-can-read-invoices",
+      "kind": "static",
+      "description": "Finance reads unpaid invoices.",
+      "statement": "permit (\n    principal is Identity::User in Identity::Group::\"finance\",\n    action == Billing::Action::\"readInvoice\",\n    resource is Billing::Invoice\n)\nwhen { resource.Status != \"Paid\" };"
+    }
+  ]
+}

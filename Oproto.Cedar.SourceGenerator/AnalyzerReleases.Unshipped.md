@@ -11,3 +11,8 @@ CEDAR004 | Oproto.Cedar | Error | Property does not match the linked model
 CEDAR005 | Oproto.Cedar | Error | MemberOf is not a valid parent type
 CEDAR006 | Oproto.Cedar | Error | Cedar name is declared more than once
 CEDAR007 | Oproto.Cedar | Error | Attribute type has no Cedar properties
+CEDAR008 | Oproto.Cedar | Error | Action declaration is not valid
+CEDAR009 | Oproto.Cedar | Error | Policy declaration or expression is not supported
+CEDAR010 | Oproto.Cedar | Error | Policy attribute is not available
+CEDAR011 | Oproto.Cedar | Error | Policy type is not a Cedar entity or stub
+CEDAR012 | Oproto.Cedar | Error | Action is not declared

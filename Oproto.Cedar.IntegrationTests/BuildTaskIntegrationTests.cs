@@ -24,6 +24,55 @@ public class BuildTaskIntegrationTests
             [CedarAttribute] public string Name { get; set; } = "";
         }
         """;
+    private const string PolicySource = """
+        using Oproto.Cedar;
+        [assembly: CedarNamespace("Sample")]
+        [CedarEntity]
+        public class Widget
+        {
+            [CedarAttribute] public string Name { get; set; } = "";
+        }
+        [CedarActions(Resource = typeof(Widget))]
+        public static class WidgetActions
+        {
+            [CedarAction] public const string Read = "readWidget";
+        }
+        public static class WidgetPolicies
+        {
+            [CedarPolicy] public const string Raw = "permit (principal, action == Sample::Action::\"readWidget\", resource);";
+            [CedarPolicy(Name = "typed-read")]
+            public static Policy Typed => Policy.Permit(p => p.Any(), a => a.Equals(WidgetActions.Read), r => r.Is<Widget>());
+        }
+        """;
+    private const string OnlyPolicySource = """
+        using Oproto.Cedar;
+        [assembly: CedarNamespace("Sample")]
+        public static class WidgetPolicies
+        {
+            [CedarPolicy] public const string Raw = "permit (principal, action, resource);";
+        }
+        """;
+    private const string OnlyPolicyNoNamespaceSource = """
+        using Oproto.Cedar;
+        public static class WidgetPolicies
+        {
+            [CedarPolicy] public const string Raw = "permit (principal, action, resource);";
+        }
+        """;
+    private const string BrokenPolicySource = """
+        using Oproto.Cedar;
+        [assembly: CedarNamespace("Sample")]
+        [CedarEntity]
+        public class Widget
+        {
+            [CedarAttribute] public string Name { get; set; } = "";
+        }
+        public static class WidgetPolicies
+        {
+            [CedarPolicy] public static readonly string Raw = "permit (principal, action, resource);";
+        }
+        """;
+    private const string PoliciesFile = "Sample.cedarpolicies.json";
     private const string PlainSource = "public class Plain { }";
     private const string SchemaFile = "Sample.cedarschema.json";
     private const string ExternalsFile = "Sample.cedarexternals.json";
@@ -133,6 +182,117 @@ public class BuildTaskIntegrationTests
         entries.Should().Contain("lib/net10.0/Oproto.Cedar.dll");
         entries.Should().NotContain(e => e.EndsWith("System.Reflection.Metadata.dll"));
     }
+    [Fact]
+    public void J_AProjectWithPoliciesWritesTheManifestAndTheOtherFilesToo()
+    {
+        using var project = CreateProject(PolicySource);
+        var result = project.Build();
+        result.ExitCode.Should().Be(0, Describe(result));
+        var manifest = project.ReadFile(Path.Combine("bin", "cedar", PoliciesFile));
+        manifest.Should().Be(ExpectedPolicies + "\n");
+        File.Exists(Path.Combine(project.BinCedar, SchemaFile)).Should().BeTrue();
+        File.Exists(Path.Combine(project.BinCedar, ExternalsFile)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void K_AProjectWithoutPoliciesWritesNoPoliciesFile()
+    {
+        using var project = CreateProject(WidgetSource);
+        project.Build().ExitCode.Should().Be(0);
+        File.Exists(Path.Combine(project.BinCedar, PoliciesFile)).Should().BeFalse();
+        System.IO.Directory.GetFiles(project.BinCedar).Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void L_RemovingThePoliciesRemovesTheStalePoliciesFile()
+    {
+        using var project = CreateProject(PolicySource);
+        project.Build().ExitCode.Should().Be(0);
+        File.Exists(Path.Combine(project.BinCedar, PoliciesFile)).Should().BeTrue();
+        project.WriteFile("Source.cs", WidgetSource);
+        var result = project.Build();
+        result.ExitCode.Should().Be(0, Describe(result));
+        File.Exists(Path.Combine(project.BinCedar, PoliciesFile)).Should().BeFalse();
+        File.Exists(Path.Combine(project.BinCedar, SchemaFile)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void M_APolicyErrorFailsTheBuildAndLeavesNoFilesFromAnEarlierBuild()
+    {
+        using var project = CreateProject(PolicySource);
+        project.Build().ExitCode.Should().Be(0);
+        project.WriteFile("Source.cs", BrokenPolicySource);
+        var result = project.Build();
+        result.ExitCode.Should().NotBe(0, Describe(result));
+        result.Output.Should().Contain("CEDAR009");
+        File.Exists(Path.Combine(project.BinCedar, PoliciesFile)).Should().BeFalse();
+        File.Exists(Path.Combine(project.BinCedar, SchemaFile)).Should().BeFalse();
+        File.Exists(Path.Combine(project.BinCedar, ExternalsFile)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void N_ADowngradedErrorInAProjectWithOnlyAPolicyStillFailsTheBuildThroughTheTask()
+    {
+        using var project = CreateProject(OnlyPolicyNoNamespaceSource);
+        project.WriteFile(".globalconfig", "is_global = true\ndotnet_diagnostic.CEDAR001.severity = none\n");
+        var result = project.Build();
+        result.ExitCode.Should().NotBe(0, Describe(result));
+        result.Output.Should().Contain("Oproto.Cedar:").And.Contain("declares Cedar types");
+        System.IO.Directory.Exists(project.BinCedar).Should().BeFalse();
+    }
+
+    [Fact]
+    public void O_AProjectWithOnlyAPolicyWritesAllThreeFiles()
+    {
+        using var project = CreateProject(OnlyPolicySource);
+        var result = project.Build();
+        result.ExitCode.Should().Be(0, Describe(result));
+        File.Exists(Path.Combine(project.BinCedar, PoliciesFile)).Should().BeTrue();
+        File.Exists(Path.Combine(project.BinCedar, SchemaFile)).Should().BeTrue();
+        File.Exists(Path.Combine(project.BinCedar, ExternalsFile)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void P_OptOutWritesNothing_AndTheOutputDirectoryAndTargetFrameworksFoldersGetThePoliciesFile()
+    {
+        using (var project = CreateProject(PolicySource))
+        {
+            project.Build("-p:GenerateCedarFragment=false").ExitCode.Should().Be(0);
+            System.IO.Directory.Exists(project.BinCedar).Should().BeFalse();
+        }
+        using (var project = CreateProject(PolicySource))
+        {
+            var directory = Path.Combine(project.Directory, "elsewhere", "out");
+            project.Build($"-p:CedarFragmentOutputDirectory={directory}").ExitCode.Should().Be(0);
+            File.Exists(Path.Combine(directory, PoliciesFile)).Should().BeTrue();
+            System.IO.Directory.Exists(project.BinCedar).Should().BeFalse();
+        }
+        using (var project = CreateProject(PolicySource, "<TargetFrameworks>net10.0</TargetFrameworks>"))
+        {
+            project.Build().ExitCode.Should().Be(0);
+            File.Exists(Path.Combine(project.BinCedar, "net10.0", PoliciesFile)).Should().BeTrue();
+            File.Exists(Path.Combine(project.BinCedar, PoliciesFile)).Should().BeFalse();
+        }
+    }
+
+    private const string ExpectedPolicies = """
+        {
+          "namespace": "Sample",
+          "policies": [
+            {
+              "name": "Raw",
+              "kind": "static",
+              "statement": "permit (principal, action == Sample::Action::\"readWidget\", resource);"
+            },
+            {
+              "name": "typed-read",
+              "kind": "static",
+              "statement": "permit (\n    principal,\n    action == Sample::Action::\"readWidget\",\n    resource is Sample::Widget\n);"
+            }
+          ]
+        }
+        """;
+
     private const string ExpectedSchema = """
         {
           "Sample": {

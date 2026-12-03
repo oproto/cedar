@@ -4,6 +4,7 @@ public class WriteCedarFragmentTaskTests : IDisposable
 {
     private const string SchemaFile = "Subject.cedarschema.json";
     private const string ExternalsFile = "Subject.cedarexternals.json";
+    private const string PoliciesFile = "Subject.cedarpolicies.json";
     private readonly TestDirectory _directory = new();
     private readonly FakeBuildEngine _engine = new();
     public void Dispose() => _directory.Dispose();
@@ -23,6 +24,7 @@ public class WriteCedarFragmentTaskTests : IDisposable
         Directory.CreateDirectory(OutputDirectory);
         File.WriteAllText(Path.Combine(OutputDirectory, SchemaFile), "stale");
         File.WriteAllText(Path.Combine(OutputDirectory, ExternalsFile), "stale");
+        File.WriteAllText(Path.Combine(OutputDirectory, PoliciesFile), "stale");
     }
     private string[] FilesInOutputDirectory() =>
         Directory.Exists(OutputDirectory) ? Directory.GetFiles(OutputDirectory) : Array.Empty<string>();
@@ -85,6 +87,8 @@ public class WriteCedarFragmentTaskTests : IDisposable
     [InlineData("[Oproto.Cedar.CedarEntity] public class Invoice { }")]
     [InlineData("[Oproto.Cedar.CedarRecord] public class Address { }")]
     [InlineData("[Oproto.Cedar.CedarExternal(\"Identity::Tenant\")] public sealed class TenantRef { }")]
+    [InlineData("[Oproto.Cedar.CedarActions] public static class Acts { }")]
+    [InlineData("public static class Pols { [Oproto.Cedar.CedarPolicy] public const string P = \"permit (principal, action, resource);\"; }")]
     public void CedarTypesWithoutFragment_FailWithAGeneratorErrorAndRemoveStaleFiles(string source)
     {
         WriteStaleFiles();
@@ -94,6 +98,43 @@ public class WriteCedarFragmentTaskTests : IDisposable
         FilesInOutputDirectory().Should().BeEmpty();
         task.WrittenFiles.Should().BeEmpty();
     }
+    [Fact]
+    public void WritesThePoliciesFileWithTrailingNewlineAndNoBom_AndReportsItLast()
+    {
+        var task = CreateTask(Compile(TestAssembly.FragmentSource("Billing", "{\"a\":1}", "{\"b\":2}", "{\"c\":3}")));
+        task.Execute().Should().BeTrue();
+        var bytes = File.ReadAllBytes(Path.Combine(OutputDirectory, PoliciesFile));
+        Encoding.UTF8.GetString(bytes).Should().Be("{\"c\":3}\n");
+        bytes.Take(3).Should().NotEqual(new byte[] { 0xEF, 0xBB, 0xBF });
+        task.WrittenFiles.Select(item => item.ItemSpec).Should().Equal(
+            Path.Combine(OutputDirectory, SchemaFile),
+            Path.Combine(OutputDirectory, ExternalsFile),
+            Path.Combine(OutputDirectory, PoliciesFile));
+        _engine.Errors.Should().BeEmpty();
+        _engine.Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void WithoutAPoliciesConst_WritesTwoFilesAndRemovesAStalePoliciesFile()
+    {
+        WriteStaleFiles();
+        var task = CreateTask(CompileFragment());
+        task.Execute().Should().BeTrue();
+        FilesInOutputDirectory().Select(Path.GetFileName).Should().BeEquivalentTo(SchemaFile, ExternalsFile);
+        task.WrittenFiles.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void AnEmptyPoliciesConst_IsOneErrorAndLeavesNoFiles()
+    {
+        WriteStaleFiles();
+        var task = CreateTask(Compile(TestAssembly.FragmentSource("Billing", "{}", "{}", "")));
+        task.Execute().Should().BeFalse();
+        _engine.Errors.Should().ContainSingle().Which.Message.Should().StartWith("Oproto.Cedar:").And.Contain("PoliciesJson");
+        FilesInOutputDirectory().Should().BeEmpty();
+        task.WrittenFiles.Should().BeEmpty();
+    }
+
     [Fact]
     public void CedarTypesWithAFragment_Succeed()
     {

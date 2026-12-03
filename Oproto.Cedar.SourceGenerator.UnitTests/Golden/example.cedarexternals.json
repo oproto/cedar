@@ -1,0 +1,30 @@
+{
+  "namespace": "Billing",
+  "externalTypes": [
+    {
+      "name": "Identity::Group"
+    },
+    {
+      "name": "Identity::Tenant",
+      "attributes": {
+        "Plan": {
+          "type": "String"
+        }
+      }
+    },
+    {
+      "name": "Identity::User",
+      "attributes": {
+        "Department": {
+          "type": "String"
+        },
+        "Roles": {
+          "type": "Set",
+          "element": {
+            "type": "String"
+          }
+        }
+      }
+    }
+  ]
+}

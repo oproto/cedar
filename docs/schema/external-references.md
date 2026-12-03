@@ -116,4 +116,4 @@ jq -s '.[0] * .[1]' Billing.cedarschema.json Identity.cedarschema.json > merged.
 cedar validate --schema merged.cedarschema.json --schema-format json --policies policies.cedar
 ```
 
-This merge does not check conflicts. Two fragments that define one type differently overwrite each other silently, which the real merge rules do not allow. `tests/fixtures/cedar/validate.sh` runs this check for the example.
+`policies.cedar` is the text of the policies. The generated policies are in the [policy manifest](../policies/README.md#the-policy-manifest), which shows how to turn it into a Cedar file. This merge does not check conflicts. Two fragments that define one type differently overwrite each other silently, which the real merge rules do not allow. `tests/fixtures/cedar/validate.sh` runs this check for the example.

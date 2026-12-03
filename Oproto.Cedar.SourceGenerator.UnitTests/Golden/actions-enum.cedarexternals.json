@@ -1,0 +1,13 @@
+{
+  "namespace": "Billing",
+  "externalTypes": [
+    {
+      "name": "Identity::User",
+      "attributes": {
+        "Department": {
+          "type": "String"
+        }
+      }
+    }
+  ]
+}

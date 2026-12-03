@@ -1,8 +1,8 @@
 # Oproto.Cedar API Reference
 # Updated 2026-12-02
-Compact reference for the Cedar schema API of Oproto.Cedar. Only the schema side exists. Actions, policies, the merge tool, target profiles, `TimeOnly` and `Dictionary` are not implemented, so do not generate code for them.
+Compact reference for the Cedar schema, action and policy API of Oproto.Cedar. The merge tool, target profiles, `TimeOnly` and `Dictionary` are not implemented, so do not generate code for them.
 
-All types are in the namespace `Oproto.Cedar`. The generator ships inside the `Oproto.Cedar` package and runs at build time. It emits `Oproto.Cedar.Generated.CedarFragment`.
+All types are in the namespace `Oproto.Cedar`. The generator ships inside the `Oproto.Cedar` package and runs at build time. It emits `Oproto.Cedar.Generated.CedarFragment` and, for actions, `Oproto.Cedar.Generated.CedarActionNames`.
 
 ## Setup
 
@@ -60,6 +60,9 @@ public sealed class TenantRef
 | `CedarEnum(CedarEnumRepresentation)` | enum | `Representation` (`String` or `Long`) |
 | `CedarRecord` | class, struct | none. Emits a common type |
 | `CedarExternal(string name)` | class, struct | `Name`. A stub with a qualified Cedar name |
+| `CedarActions` | class, struct, enum | `Type? Principal`, `Type? Resource`, `Type? Context`. Defaults for its actions |
+| `CedarAction` | field | `Type? Principal`, `Type? Resource`, `Type? Context`. Overrides the defaults |
+| `CedarPolicy` | field, property, method | `string? Name`, `string? Description` |
 
 `CedarType`: `Inferred` (default), `String`, `Long`, `Boolean`, `Decimal`, `Datetime`, `Duration`, `IpAddr`. `CedarPresence`: `Inferred` (default), `Required`, `Optional`.
 
@@ -73,6 +76,132 @@ public sealed class TenantRef
 - Nullable (`int?`, `string?`) means optional. `Presence` overrides it. `Type` replaces the whole inferred type.
 - `From = typeof(Model)` checks at compile time that each marked property exists on the model with the same type (`CEDAR004`).
 - An enum needs `[CedarEnum]` (`CEDAR003`). It is read from any assembly.
+
+## Actions
+
+An action is a field with `[CedarAction]` in a type with `[CedarActions]`. A `const string` field: the value is the Cedar action name. An enum member: the member name is the Cedar action name.
+
+```csharp
+using Oproto.Cedar;
+using Oproto.Cedar.Generated;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarExternal("Identity::User")]
+public sealed class UserRef
+{
+    [CedarAttribute] public string Department { get; set; } = "";
+}
+
+[CedarEntity]
+public class Invoice
+{
+    [CedarAttribute] public bool Locked { get; set; }
+}
+
+[CedarRecord]
+public class RequestContext
+{
+    [CedarAttribute] public bool MfaPresent { get; set; }
+}
+
+[CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+    [CedarAction(Context = typeof(RequestContext))] public const string Approve = "approveInvoice";
+}
+
+[CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
+public enum InvoiceAdminAction
+{
+    [CedarAction] Void,
+}
+
+public static class ActionNames
+{
+    public const string Read = CedarActionNames.InvoiceActions.Read;   // "readInvoice", generated
+}
+```
+
+- `Principal` and `Resource` name a `[CedarEntity]` or `[CedarExternal]` type of the project. `Context` names a `[CedarRecord]` of the project. Anything else is `CEDAR008`. A member value wins over the container default.
+- The schema gets `"<name>": {"appliesTo": {"principalTypes": [...], "resourceTypes": [...], "context"?: {"type": "<ns>::<Record>"}}}`. A missing principal or resource is an empty array.
+- Action names are unique per project, as are the `[CedarActions]` type names (`CEDAR006`). A `[CedarAction]` field outside a `[CedarActions]` type is ignored.
+- `CedarActionNames.<Container>.<Member>` is an `internal const string` for each action. A typed policy of the same project references the declared field, not the generated constant.
+
+## Policies
+
+A policy is a member with `[CedarPolicy]`. The name is the member name, or `Name`. Names are unique per project (`CEDAR006`).
+
+```csharp
+using System.Collections.Generic;
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarExternal("Identity::User")]
+public sealed class UserRef
+{
+    [CedarAttribute] public HashSet<string> Roles { get; set; } = new();
+}
+
+[CedarExternal("Identity::Group")]
+public sealed class GroupRef { }
+
+[CedarEnum(CedarEnumRepresentation.String)]
+public enum InvoiceStatus { Draft, Sent, Paid }
+
+[CedarEntity]
+public class Invoice
+{
+    [CedarAttribute] public InvoiceStatus Status { get; set; }
+    [CedarAttribute] public string? Notes { get; set; }
+}
+
+[CedarRecord]
+public class RequestContext
+{
+    [CedarAttribute] public bool MfaPresent { get; set; }
+}
+
+[CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
+public static class InvoiceActions
+{
+    [CedarAction] public const string Read = "readInvoice";
+    [CedarAction(Context = typeof(RequestContext))] public const string Approve = "approveInvoice";
+}
+
+public static class InvoicePolicies
+{
+    // Raw Cedar text: a const string. A template when it contains ?principal or ?resource.
+    [CedarPolicy(Description = "Delegated read access.")]
+    public const string DelegatedRead = """
+        permit (principal == ?principal, action == Billing::Action::"readInvoice", resource == ?resource);
+        """;
+
+    // Typed form: a static property, or a static parameterless method, with an expression body.
+    [CedarPolicy(Name = "finance-can-read-invoices")]
+    public static Policy FinanceCanRead => Policy.Permit(
+            principal: p => p.IsIn<UserRef, GroupRef>(Policy.Entity<GroupRef>("finance")),
+            action: a => a.Equals(InvoiceActions.Read),
+            resource: r => r.Is<Invoice>())
+        .When((p, r) => r.Status != InvoiceStatus.Paid);
+
+    [CedarPolicy]
+    public static Policy ApproversNeedMfa() => Policy.Permit(
+            principal: p => p.Is<UserRef>(),
+            action: a => a.Equals(InvoiceActions.Approve),
+            resource: r => r.Is<Invoice>())
+        .When<RequestContext>((p, r, c) => p.Roles.Contains("approver") && c.MfaPresent)
+        .Unless((p, r) => Policy.Has(r.Notes) && r.Notes == "hold");
+}
+```
+
+- Scopes (`Policy.Permit` and `Policy.Forbid` take all three lambdas): principal and resource `Any()`, `Is<T>()`, `In(Policy.Entity<G>("id"))`, `IsIn<T, G>(...)`, `Equals(Policy.Entity<T>("id"))`. Action `Any()`, `Equals(<field or enum member>)`. `T` and `G` are `[CedarEntity]` or `[CedarExternal]` types (`CEDAR011`). An action that is not a `[CedarAction]` field is `CEDAR012`.
+- `When` and `Unless` each write one `when {}` or `unless {}` clause, in call order. `When<TContext>((p, r, c) => ...)` needs the type written, and reads `c.X` only when the action scope is `Equals(<action with that Context>)` (`CEDAR010`).
+- Conditions: attribute paths from `p`, `r`, `c` through `[CedarAttribute]` properties declared on the type itself, constants (string, bool, integers, enum members), `==` and `!=` on one kind (string, bool, long, enum, entity), `<` `<=` `>` `>=` on `Long`, `&&`, `||`, `!`, a bare bool attribute, `set.Contains(x)`, `Policy.Has(attribute)` and `Policy.Entity<T>("id")`. An enum needs `[CedarEnum]`. The call `.Contains` on an array needs `using System.Linq;`.
+- Anything else, including `decimal`, `datetime`, `ipaddr`, string methods, arithmetic, `?:`, variables, helper methods and `action in`, is `CEDAR009`. Write that policy as raw text.
+- The manifest has `kind: "template"` for raw text with `?principal` or `?resource`, and `"static"` otherwise. The statements have no annotations.
 
 ## Type mapping
 
@@ -107,9 +236,10 @@ public class Invoice
 var cedarNamespace = CedarFragment.Namespace;   // "Billing"
 var schema = CedarFragment.SchemaJson;          // Cedar JSON schema, no trailing newline
 var externals = CedarFragment.ExternalsJson;    // references to types that other projects define
+// A fourth constant, CedarFragment.PoliciesJson, exists only when the project has a policy.
 ```
 
-The build task in the `Oproto.Cedar` package (`build/Oproto.Cedar.targets`) reads these constants from the compiled assembly after `CoreCompile` and writes `<AssemblyName>.cedarschema.json` (`SchemaJson`) and `<AssemblyName>.cedarexternals.json` (`ExternalsJson`) to `bin/cedar/` of the project, each with one trailing `\n`. Do not write the files in code. Only a direct `PackageReference` to `Oproto.Cedar` gets the task. A project without Cedar types writes nothing. The build deletes stale files first. Cedar types without a `CedarFragment` (a `CEDAR` error lowered to a warning or `none`) fail the build with an `Oproto.Cedar:` error.
+The build task in the `Oproto.Cedar` package (`build/Oproto.Cedar.targets`) reads these constants from the compiled assembly after `CoreCompile` and writes `<AssemblyName>.cedarschema.json` (`SchemaJson`), `<AssemblyName>.cedarexternals.json` (`ExternalsJson`) and, when the project has policies, `<AssemblyName>.cedarpolicies.json` (`PoliciesJson`) to `bin/cedar/` of the project, each with one trailing `\n`. Do not write the files in code. Only a direct `PackageReference` to `Oproto.Cedar` gets the task. A project without Cedar types writes nothing. The build deletes stale files first. Cedar types, actions or policies without a `CedarFragment` (a `CEDAR` error lowered to a warning or `none`) fail the build with an `Oproto.Cedar:` error.
 
 ```xml
 <PropertyGroup>
@@ -120,25 +250,30 @@ The build task in the `Oproto.Cedar` package (`build/Oproto.Cedar.targets`) read
 
 With `TargetFrameworks`, each framework writes to a subfolder, for example `bin/cedar/net10.0/`.
 
-The schema is `{ "<ns>": { "commonTypes"?, "entityTypes", "actions": {} } }`. `commonTypes` appears only when a `[CedarRecord]` exists. `memberOfTypes` is on the child only. Optional attributes carry `"required": false`.
+The schema is `{ "<ns>": { "commonTypes"?, "entityTypes", "actions" } }`. `commonTypes` appears only when a `[CedarRecord]` exists. `memberOfTypes` is on the child only. Optional attributes carry `"required": false`.
 
-The externals file is `{ "namespace": ..., "externalTypes": [ { "name": ..., "attributes"?: {...} } ] }`.
+The externals file is `{ "namespace": ..., "externalTypes": [ { "name": ..., "attributes"?: {...} } ] }`. The policy manifest is `{ "namespace": ..., "policies": [ { "name": ..., "kind": "static" | "template", "description"?: ..., "statement": "<Cedar text>" } ] }`, sorted by name.
 
 ## Diagnostics
-All are errors. Any error suppresses `CedarFragment`.
+All are errors. Any error suppresses `CedarFragment` and `CedarActionNames`.
 
 | ID | Cause |
 |----|-------|
-| `CEDAR001` | Cedar types are declared and there is no `[assembly: CedarNamespace(...)]` |
+| `CEDAR001` | Cedar types, actions or policies are declared and there is no `[assembly: CedarNamespace(...)]` |
 | `CEDAR002` | The attribute type has no Cedar mapping, or a record cycle |
 | `CEDAR003` | An enum has no `[CedarEnum]` |
 | `CEDAR004` | A property differs from the `From` model |
 | `CEDAR005` | `MemberOf` is not a local entity or stub, or not a qualified name |
-| `CEDAR006` | A Cedar type name or attribute name is declared twice |
+| `CEDAR006` | A Cedar type name, attribute name, action name, `[CedarActions]` type name or policy name is declared twice |
 | `CEDAR007` | A local class or struct without a `[CedarAttribute]` property is an attribute type |
+| `CEDAR008` | An action is not a `const string` or enum member with a name, or its `Principal`, `Resource` or `Context` is not valid |
+| `CEDAR009` | A policy member or typed expression is not supported. Use raw text |
+| `CEDAR010` | A typed policy reads an attribute that the type does not export, or a context that the action scope does not provide |
+| `CEDAR011` | A type in a typed policy scope or `Entity<T>` is not a local entity or stub |
+| `CEDAR012` | The action of a typed policy is not a `[CedarAction]` field of a `[CedarActions]` type |
 
 ## Validate the output
-Deep-merge the fragments with `jq -s '.[0] * .[1]' a.cedarschema.json b.cedarschema.json` as a stand-in for the merge tool, then `cedar validate --schema merged.json --schema-format json --policies policies.cedar`. A reference to a type that no fragment defines fails with `failed to resolve type`. `tests/fixtures/cedar/validate.sh` does this for the example.
+Deep-merge the fragments with `jq -s '.[0] * .[1]' a.cedarschema.json b.cedarschema.json` as a stand-in for the merge tool. Join the policy statements with `jq -r '[.policies[].statement] | join("\n\n")' x.cedarpolicies.json > policies.cedar`. Then run `cedar validate --schema merged.json --schema-format json --policies policies.cedar`. A reference to a type that no fragment defines fails with `failed to resolve type`. `tests/fixtures/cedar/validate.sh` does this for the example.
 
 ## Documentation snippets
 A `csharp` fence that declares Cedar types needs its own `[assembly: CedarNamespace("...")]`, because the snippet assembly is separate from the fixture assembly. A snippet that uses `Ulid` compiles against a stand-in struct from `tools/docs-validate/Fixtures/default/Ulid.cs`.

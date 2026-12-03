@@ -3,7 +3,7 @@ using Oproto.Cedar.SourceGenerator.Diagnostics;
 
 namespace Oproto.Cedar.SourceGenerator.UnitTests;
 
-/// <summary>For each of CEDAR001 to CEDAR007: cases that fire it and cases that do not.</summary>
+/// <summary>For each of CEDAR001 to CEDAR012: cases that fire it and cases that do not.</summary>
 public class DiagnosticTests
 {
     // A library that the project under test references. Its Cedar types are in another assembly, so they are not read.
@@ -30,9 +30,15 @@ public class DiagnosticTests
             Descriptors.InvalidMemberOf,
             Descriptors.DuplicateName,
             Descriptors.NoCedarProperties,
+            Descriptors.InvalidAction,
+            Descriptors.UnsupportedPolicy,
+            Descriptors.PolicyAttributeUnavailable,
+            Descriptors.PolicyTypeInvalid,
+            Descriptors.ActionNotDeclared,
         };
 
-        descriptors.Select(d => d.Id).Should().Equal("CEDAR001", "CEDAR002", "CEDAR003", "CEDAR004", "CEDAR005", "CEDAR006", "CEDAR007");
+        descriptors.Select(d => d.Id).Should().Equal(
+            "CEDAR001", "CEDAR002", "CEDAR003", "CEDAR004", "CEDAR005", "CEDAR006", "CEDAR007", "CEDAR008", "CEDAR009", "CEDAR010", "CEDAR011", "CEDAR012");
         foreach (var descriptor in descriptors)
         {
             descriptor.DefaultSeverity.Should().Be(DiagnosticSeverity.Error);
@@ -770,5 +776,900 @@ public class DiagnosticTests
             """));
 
         run.DiagnosticIds.Should().Equal("CEDAR002");
+    }
+
+    // ---- CEDAR008 InvalidAction -------------------------------------------------------------------------------
+
+    private const string ActionTypes = """
+        [CedarEntity] public class Invoice { }
+        [CedarExternal("Identity::User")] public sealed class UserRef { }
+        [CedarRecord] public class Ctx { }
+        public class PlainClass { }
+        """;
+
+    private static string ActionSource(string body, string? cedarNamespace = "T") => Sources.Bare(ActionTypes + "\n" + body, cedarNamespace);
+
+    [Theory]
+    [InlineData("[CedarActions] public static class A { [CedarAction] public static readonly string X = \"x\"; }", "X")]
+    [InlineData("[CedarActions] public static class A { [CedarAction] public string X = \"x\"; }", "X")]
+    [InlineData("[CedarActions] public static class A { [CedarAction] public const int X = 1; }", "X")]
+    [InlineData("[CedarActions] public static class A { [CedarAction] public const string X = \"\"; }", "X")]
+    [InlineData("[CedarActions(Principal = typeof(PlainClass))] public static class A { [CedarAction] public const string X = \"x\"; }", "Principal = typeof(PlainClass)")]
+    [InlineData("[CedarActions(Resource = typeof(PlainClass))] public static class A { [CedarAction] public const string X = \"x\"; }", "Resource = typeof(PlainClass)")]
+    [InlineData("[CedarActions(Principal = typeof(Ctx))] public static class A { [CedarAction] public const string X = \"x\"; }", "Principal = typeof(Ctx)")]
+    [InlineData("[CedarActions(Context = typeof(Invoice))] public static class A { [CedarAction] public const string X = \"x\"; }", "Context = typeof(Invoice)")]
+    [InlineData("[CedarActions(Context = typeof(PlainClass))] public static class A { [CedarAction] public const string X = \"x\"; }", "Context = typeof(PlainClass)")]
+    [InlineData("[CedarActions] public static class A { [CedarAction(Resource = typeof(PlainClass))] public const string X = \"x\"; }", "Resource = typeof(PlainClass)")]
+    [InlineData("[CedarActions] public static class A { [CedarAction(Context = typeof(UserRef))] public const string X = \"x\"; }", "Context = typeof(UserRef)")]
+    [InlineData("[CedarActions(Principal = typeof(PlainClass))] public enum A { [CedarAction] X }", "Principal = typeof(PlainClass)")]
+    public void Cedar008_Fires_OnTheOffendingDeclarationOrArgument(string declaration, string expectedSpan)
+    {
+        var run = GeneratorHarness.Run(ActionSource(declaration));
+
+        run.DiagnosticIds.Should().Equal("CEDAR008");
+        run.Diagnostics[0].Severity.Should().Be(DiagnosticSeverity.Error);
+        SpanText(run, run.Diagnostics[0]).Should().Be(expectedSpan);
+        run.HasFragment.Should().BeFalse();
+        run.ActionNamesSource.Should().BeNull();
+    }
+
+    [Fact]
+    public void Cedar008_NamesTheActionAndTheReason()
+    {
+        var run = GeneratorHarness.Run(ActionSource("[CedarActions] public static class A { [CedarAction] public const string Empty = \"\"; }"));
+
+        run.Diagnostics[0].GetMessage().Should().Be("Action 'Empty': the action name is empty");
+
+        run = GeneratorHarness.Run(ActionSource("[CedarActions] public static class A { [CedarAction(Resource = typeof(PlainClass))] public const string X = \"read\"; }"));
+
+        run.Diagnostics[0].GetMessage().Should().Contain("Action 'read'").And.Contain("'PlainClass'").And.Contain("resource");
+    }
+
+    [Fact]
+    public void Cedar008_Fires_ForATypeOfAnotherAssembly()
+    {
+        var library = Library("[CedarEntity] public class Foreign { }\n[CedarRecord] public class ForeignContext { }");
+
+        foreach (var argument in new[] { "Principal = typeof(Foreign)", "Resource = typeof(Foreign)", "Context = typeof(ForeignContext)" })
+        {
+            var run = GeneratorHarness.Run(
+                Sources.Bare("[CedarActions(" + argument + ")] public static class A { [CedarAction] public const string X = \"x\"; }", "T"),
+                new[] { library });
+
+            run.DiagnosticIds.Should().BeEquivalentTo(new[] { "CEDAR008" }, argument);
+            SpanText(run, run.Diagnostics[0]).Should().Be(argument);
+        }
+    }
+
+    [Fact]
+    public void Cedar008_ForAContainerDefault_IsReportedOnceNotPerAction()
+    {
+        var run = GeneratorHarness.Run(ActionSource("""
+            [CedarActions(Principal = typeof(PlainClass))]
+            public static class A
+            {
+                [CedarAction] public const string One = "one";
+                [CedarAction] public const string Two = "two";
+                [CedarAction] public const string Three = "three";
+            }
+            """));
+
+        run.DiagnosticIds.Should().Equal("CEDAR008");
+    }
+
+    [Fact]
+    public void Cedar008_ReportsEveryBadActionOfAContainer()
+    {
+        var run = GeneratorHarness.Run(ActionSource("""
+            [CedarActions]
+            public static class A
+            {
+                [CedarAction] public const string Fine = "fine";
+                [CedarAction] public const string Empty = "";
+                [CedarAction] public static readonly string NotConst = "x";
+            }
+            """));
+
+        run.DiagnosticIds.Should().Equal("CEDAR008", "CEDAR008");
+        run.Diagnostics.Select(d => SpanText(run, d)).Should().BeEquivalentTo("Empty", "NotConst");
+    }
+
+    [Theory]
+    [InlineData("[CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice), Context = typeof(Ctx))] public static class A { [CedarAction] public const string X = \"x\"; }")]
+    [InlineData("[CedarActions(Principal = typeof(Invoice), Resource = typeof(UserRef))] public static class A { [CedarAction] public const string X = \"x\"; }")]
+    [InlineData("[CedarActions(Resource = typeof(Invoice))] public static class A { [CedarAction(Resource = typeof(UserRef))] public const string X = \"x\"; }")]
+    [InlineData("[CedarActions] public static class A { [CedarAction(Principal = typeof(UserRef), Resource = typeof(Invoice), Context = typeof(Ctx))] public const string X = \"x\"; }")]
+    [InlineData("[CedarActions(Principal = null, Resource = null, Context = null)] public static class A { [CedarAction] public const string X = \"x\"; }")]
+    [InlineData("[CedarActions] public enum A { [CedarAction] X, [CedarAction(Principal = typeof(UserRef))] Y, Unmarked }")]
+    [InlineData("[CedarActions] public struct A { [CedarAction] public const string X = \"x\"; }")]
+    public void Cedar008_DoesNotFire_ForValidDeclarations(string declaration)
+    {
+        var run = GeneratorHarness.Run(ActionSource(declaration));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.HasFragment.Should().BeTrue();
+        run.ActionNamesSource.Should().NotBeNull();
+        run.CompilationErrors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Actions_WithoutPrincipalAndResource_GetEmptyTypeLists_AndNoContext()
+    {
+        var run = GeneratorHarness.Run(ActionSource("[CedarActions] public static class A { [CedarAction] public const string X = \"x\"; }"));
+
+        run.Diagnostics.Should().BeEmpty();
+        using var document = System.Text.Json.JsonDocument.Parse(run.SchemaJson!);
+        var applies = document.RootElement.GetProperty("T").GetProperty("actions").GetProperty("x").GetProperty("appliesTo");
+        applies.GetProperty("principalTypes").GetArrayLength().Should().Be(0);
+        applies.GetProperty("resourceTypes").GetArrayLength().Should().Be(0);
+        applies.TryGetProperty("context", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Actions_ResolveThePrincipalToAStubName_AndALocalEntityToTheQualifiedName()
+    {
+        var run = GeneratorHarness.Run(ActionSource("[CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice), Context = typeof(Ctx))] public static class A { [CedarAction] public const string X = \"x\"; }"));
+
+        using var document = System.Text.Json.JsonDocument.Parse(run.SchemaJson!);
+        var applies = document.RootElement.GetProperty("T").GetProperty("actions").GetProperty("x").GetProperty("appliesTo");
+        applies.GetProperty("principalTypes")[0].GetString().Should().Be("Identity::User");
+        applies.GetProperty("resourceTypes")[0].GetString().Should().Be("T::Invoice");
+        applies.GetProperty("context").GetProperty("type").GetString().Should().Be("T::Ctx");
+    }
+
+    [Fact]
+    public void AnActionContainer_IsAlsoReadWhenItIsNestedOrPartial()
+    {
+        var run = GeneratorHarness.Run(ActionSource("""
+            public static class Outer
+            {
+                [CedarActions] public static partial class Inner { [CedarAction] public const string One = "one"; }
+            }
+            public static partial class Outer
+            {
+                public static partial class Inner { [CedarAction] public const string Two = "two"; }
+            }
+            """));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.SchemaJson.Should().Contain("\"one\"").And.Contain("\"two\"");
+        run.ActionNamesSource.Should().Contain("internal static class Inner").And.Contain("One").And.Contain("Two");
+    }
+
+    [Fact]
+    public void ACedarActionOutsideACedarActionsType_IsIgnored()
+    {
+        var run = GeneratorHarness.Run(ActionSource("public static class A { [CedarAction] public const string X = \"x\"; }"));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.ActionNamesSource.Should().BeNull();
+        run.SchemaJson.Should().Contain("\"actions\": {}");
+    }
+
+    [Fact]
+    public void AnActionName_WithQuotesAndNewlines_IsEscapedInTheSchemaAndInTheConstant()
+    {
+        var run = GeneratorHarness.Run(ActionSource("[CedarActions] public static class A { [CedarAction] public const string X = \"a\\\"b\\nc\"; }"));
+
+        run.Diagnostics.Should().BeEmpty();
+        using var document = System.Text.Json.JsonDocument.Parse(run.SchemaJson!);
+        document.RootElement.GetProperty("T").GetProperty("actions").TryGetProperty("a\"b\nc", out _).Should().BeTrue();
+        var names = run.OutputCompilation.GetTypeByMetadataName("Oproto.Cedar.Generated.CedarActionNames+A");
+        names!.GetMembers("X").OfType<IFieldSymbol>().Single().ConstantValue.Should().Be("a\"b\nc");
+    }
+
+    [Fact]
+    public void ActionMembers_ThatAreCSharpKeywords_AreEscapedInTheConstants()
+    {
+        var run = GeneratorHarness.Run(ActionSource("[CedarActions] public enum @event { [CedarAction] @class, [CedarAction] Plain }"));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.ActionNamesSource.Should().Contain("internal static class @event").And.Contain("public const string @class = @\"class\";");
+        run.CompilationErrors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AContainerWithoutActions_EmitsTheFragmentAndNoActionNames()
+    {
+        var run = GeneratorHarness.Run(ActionSource("[CedarActions] public static class A { }"));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.HasFragment.Should().BeTrue();
+        run.ActionNamesSource.Should().BeNull();
+        run.SchemaJson.Should().Contain("\"actions\": {}");
+    }
+
+    [Fact]
+    public void AnActionOnlyProject_EmitsASchemaWithEmptyEntityTypes()
+    {
+        var run = GeneratorHarness.Run(Sources.Bare("[CedarActions] public static class A { [CedarAction] public const string X = \"x\"; }", "Only"));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.HasFragment.Should().BeTrue();
+        run.ActionNamesSource.Should().NotBeNull();
+        using var document = System.Text.Json.JsonDocument.Parse(run.SchemaJson!);
+        document.RootElement.GetProperty("Only").GetProperty("entityTypes").EnumerateObject().Should().BeEmpty();
+        document.RootElement.GetProperty("Only").TryGetProperty("commonTypes", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void AnActionOnlyProject_WithoutANamespace_IsCedar001_OnTheContainer()
+    {
+        var run = GeneratorHarness.Run(Sources.Bare("[CedarActions] public static class Container { [CedarAction] public const string X = \"x\"; }", cedarNamespace: null));
+
+        run.DiagnosticIds.Should().Equal("CEDAR001");
+        SpanText(run, run.Diagnostics[0]).Should().Be("Container");
+        run.HasFragment.Should().BeFalse();
+        run.ActionNamesSource.Should().BeNull();
+    }
+
+    [Fact]
+    public void AnyOtherCedarError_SuppressesTheActionNamesToo()
+    {
+        var run = GeneratorHarness.Run(ActionSource("""
+            [CedarActions] public static class A { [CedarAction] public const string X = "x"; }
+            [CedarEntity] public class Broken { [CedarAttribute] public double Weight { get; set; } }
+            """));
+
+        run.DiagnosticIds.Should().Equal("CEDAR002");
+        run.HasFragment.Should().BeFalse();
+        run.ActionNamesSource.Should().BeNull();
+    }
+
+    [Fact]
+    public void Cedar006_Fires_ForTwoActionsWithOneName_AcrossContainers_OnTheSecondDeclaration()
+    {
+        var run = GeneratorHarness.Run(ActionSource("""
+            [CedarActions] public static class First { [CedarAction] public const string Read = "read"; }
+            [CedarActions] public static class Second { [CedarAction] public const string Open = "read"; }
+            """));
+
+        run.DiagnosticIds.Should().Equal("CEDAR006");
+        run.Diagnostics[0].GetMessage().Should().Be("Action name 'read' is declared more than once");
+        SpanText(run, run.Diagnostics[0]).Should().Be("Open");
+        run.HasFragment.Should().BeFalse();
+        run.ActionNamesSource.Should().BeNull();
+    }
+
+    [Fact]
+    public void Cedar006_Fires_ForTwoConstantsWithOneValue_InOneContainer()
+    {
+        var run = GeneratorHarness.Run(ActionSource("""
+            [CedarActions] public static class A
+            {
+                [CedarAction] public const string One = "same";
+                [CedarAction] public const string Two = "same";
+                [CedarAction] public const string Three = "same";
+            }
+            """));
+
+        run.DiagnosticIds.Should().Equal("CEDAR006", "CEDAR006");
+        run.Diagnostics.Select(d => SpanText(run, d)).Should().BeEquivalentTo("Two", "Three");
+    }
+
+    [Fact]
+    public void Cedar006_Fires_ForAnEnumMemberAndAConstantWithOneName()
+    {
+        var run = GeneratorHarness.Run(ActionSource("""
+            [CedarActions] public enum E { [CedarAction] View }
+            [CedarActions] public static class C { [CedarAction] public const string Show = "View"; }
+            """));
+
+        run.DiagnosticIds.Should().Equal("CEDAR006");
+    }
+
+    [Fact]
+    public void Cedar006_Fires_ForTwoContainersWithOneSimpleName_OnTheSecond()
+    {
+        var run = GeneratorHarness.Run(ActionSource("""
+            namespace One { [CedarActions] public static class Actions { [CedarAction] public const string A = "a"; } }
+            namespace Two { [CedarActions] public static class Actions { [CedarAction] public const string B = "b"; } }
+            """));
+
+        run.DiagnosticIds.Should().Equal("CEDAR006");
+        run.Diagnostics[0].GetMessage().Should().Be("Action container name 'Actions' is declared more than once");
+        run.Diagnostics[0].Location.GetLineSpan().StartLinePosition.Line.Should().BeGreaterThan(
+            run.OutputCompilation.SyntaxTrees.Single().GetText().Lines.First(line => line.ToString().Contains("namespace One")).LineNumber);
+    }
+
+    [Fact]
+    public void Cedar006_ForActions_UsesFilePathThenPositionToPickTheOriginal()
+    {
+        var compilation = GeneratorHarness.CreateCompilation(new[]
+        {
+            ("B.cs", "using Oproto.Cedar;\n[assembly: CedarNamespace(\"T\")]\n[CedarActions] public static class InB { [CedarAction] public const string X = \"dup\"; }"),
+            ("A.cs", "using Oproto.Cedar;\n[CedarActions] public static class InA { [CedarAction] public const string Y = \"dup\"; }"),
+        });
+        var run = GeneratorHarness.Run(compilation);
+
+        run.DiagnosticIds.Should().Equal("CEDAR006");
+        run.Diagnostics[0].Location.GetLineSpan().Path.Should().Be("B.cs");
+        SpanText(run, run.Diagnostics[0]).Should().Be("X");
+    }
+
+    [Fact]
+    public void Cedar006_DoesNotFire_ForDistinctActionNamesAndContainers_AndActionNamesAreASeparateNameSpaceFromTypes()
+    {
+        var run = GeneratorHarness.Run(ActionSource("""
+            [CedarActions] public static class First { [CedarAction] public const string Read = "Invoice"; }
+            [CedarActions] public enum Second { [CedarAction] Open, [CedarAction] Close }
+            """));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.CompilationErrors.Should().BeEmpty();
+    }
+
+    // ---- policies: CEDAR009 to CEDAR012 and CEDAR006 for policy names -----------------------------------------------
+
+    // Sets are List and HashSet so that Contains needs no using System.Linq, which Sources.Bare cannot add after the namespace attribute.
+    private const string PolicyTypes = """
+        [CedarExternal("Identity::User")]
+        public sealed class UserRef
+        {
+            [CedarAttribute] public string Department { get; set; } = "";
+            [CedarAttribute] public HashSet<string> Roles { get; set; } = new();
+            public string Hidden { get; set; } = "";
+        }
+        [CedarExternal("Identity::Group")] public sealed class GroupRef { }
+        [CedarExternal("Identity::Bare")] public sealed class BareRef { }
+        public class BaseInvoice { [CedarAttribute] public string FromBase { get; set; } = ""; }
+        [CedarEnum(CedarEnumRepresentation.String)] public enum Color { Red, Green }
+        [CedarEnum(CedarEnumRepresentation.Long)] public enum Level { Low = 1, High = 2 }
+        public enum Plain { A, B }
+        [CedarRecord] public class Address { [CedarAttribute] public string City { get; set; } = ""; }
+        [CedarRecord] public class Ctx { [CedarAttribute] public string Reason { get; set; } = ""; public string Unmarked { get; set; } = ""; }
+        [CedarRecord] public class OtherCtx { [CedarAttribute] public string Why { get; set; } = ""; }
+        public class PlainClass { }
+        [CedarEntity]
+        public class Invoice : BaseInvoice
+        {
+            [CedarAttribute] public string Number { get; set; } = "";
+            [CedarAttribute] public long Quantity { get; set; }
+            [CedarAttribute] public decimal Total { get; set; }
+            [CedarAttribute] public Color Color { get; set; }
+            [CedarAttribute] public Level Level { get; set; }
+            [CedarAttribute] public string? Notes { get; set; }
+            [CedarAttribute] public bool Locked { get; set; }
+            [CedarAttribute] public HashSet<string> Tags { get; set; } = new();
+            [CedarAttribute] public Address Ship { get; set; } = new();
+            [CedarAttribute] public UserRef Owner { get; set; } = new();
+            [CedarAttribute] public BareRef Other { get; set; } = new();
+            public string Unmarked { get; set; } = "";
+        }
+        [CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
+        public static class Acts
+        {
+            [CedarAction] public const string Read = "read";
+            [CedarAction(Context = typeof(Ctx))] public const string Approve = "approve";
+            [CedarAction(Context = typeof(OtherCtx))] public const string Other = "other";
+            public const string NotAnAction = "nope";
+        }
+        public static class NoContainer { [CedarAction] public const string Orphan = "orphan"; }
+        """;
+
+    private const string PolicyScope = "principal: p => p.Is<UserRef>(), action: a => a.Equals(Acts.Read), resource: r => r.Is<Invoice>()";
+
+    // The Policies class has members that a policy refers to and that are no policies themselves.
+    private static string PolicySource(string members, string? cedarNamespace = "T", string extraTypes = "") => Sources.Bare(
+        PolicyTypes + "\n" + extraTypes + "\npublic static class Policies\n{\n"
+        + "public static readonly string Dynamic = \"x\";\n"
+        + "public const string Text = \"t\";\n"
+        + "public static bool Check(UserRef p, Invoice r) => true;\n"
+        + "public static Policy Shared => Policy.Permit(" + PolicyScope + ");\n"
+        + "public static ScopeClause<UserRef> Scope(EntityScope scope) => scope.Is<UserRef>();\n"
+        + members + "\n}\n",
+        cedarNamespace);
+
+    // One typed policy, named P, with the conditions that follow Policy.Permit(...).
+    private static string TypedPolicy(string conditions) =>
+        PolicySource("[CedarPolicy] public static Policy P => Policy.Permit(" + PolicyScope + ")" + conditions + ";");
+
+    [Theory]
+    [InlineData(".When((p, r) => { return true; })", "(p, r) => { return true; }")]
+    [InlineData(".When((p, r) => r.Number.StartsWith(\"x\"))", "r.Number.StartsWith(\"x\")")]
+    [InlineData(".When((p, r) => r.Number.Contains(\"x\"))", "r.Number.Contains(\"x\")")]
+    [InlineData(".When((p, r) => r.Total > 100)", "r.Total")]
+    [InlineData(".When((p, r) => r.Number == Policies.Dynamic)", "Policies")]
+    [InlineData(".When((p, r) => r.Number == Plain.A.ToString())", "Plain.A.ToString()")]
+    [InlineData(".When((p, r) => r.Number == (string)(object)Plain.B)", "(string)(object)Plain.B")]
+    [InlineData(".When((p, r) => r.Number < \"x\")", "r.Number < \"x\"")]
+    [InlineData(".When((p, r) => r.Number.CompareTo(\"x\") < 0)", "r.Number.CompareTo(\"x\")")]
+    [InlineData(".When((p, r) => r.Notes == null)", "null")]
+    [InlineData(".When((p, r) => r.Quantity + 1 > 3)", "r.Quantity + 1")]
+    [InlineData(".When((p, r) => r.Locked ? true : false)", "r.Locked ? true : false")]
+    [InlineData(".When(Policies.Check)", "Policies.Check")]
+    [InlineData(".When((p, r) => r.Tags == r.Tags)", "r.Tags == r.Tags")]
+    [InlineData(".When((p, r) => r.Tags.Contains(\"x\", StringComparer.Ordinal))", "r.Tags.Contains(\"x\", StringComparer.Ordinal)")]
+    [InlineData(".When((p, r) => Policy.Has(p))", "p")]
+    [InlineData(".When((p, r) => r.Number.Length > 1)", "r.Number.Length")]
+    [InlineData(".When((p, r) => r.Locked is true)", "r.Locked is true")]
+    [InlineData(".When((p, r) => r.Number == \"a\" || r.Quantity)", "r.Quantity")]
+    public void Cedar009_Fires_ForAnExpressionThatTheTypedFormDoesNotSupport(string conditions, string expectedSpan)
+    {
+        var run = GeneratorHarness.Run(TypedPolicy(conditions));
+
+        run.DiagnosticIds.Should().Equal("CEDAR009");
+        run.Diagnostics[0].Severity.Should().Be(DiagnosticSeverity.Error);
+        SpanText(run, run.Diagnostics[0]).Should().Be(expectedSpan);
+        run.Diagnostics[0].GetMessage().Should().StartWith("Policy 'P': ").And.EndWith("Use raw Cedar text ([CedarPolicy] on a const string) for this policy.");
+        run.HasFragment.Should().BeFalse();
+        run.PoliciesJson.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("[CedarPolicy] public Policy P => Policy.Permit(" + PolicyScope + ");", "P")]
+    [InlineData("[CedarPolicy] public static Policy P(int x) => Policy.Permit(" + PolicyScope + ");", "P")]
+    [InlineData("[CedarPolicy] public static Policy P<T>() => Policy.Permit(" + PolicyScope + ");", "P")]
+    [InlineData("[CedarPolicy] public static Policy P() { return Policy.Permit(" + PolicyScope + "); }", "P")]
+    [InlineData("[CedarPolicy] public static Policy P() { var scope = \"x\"; return Policy.Permit(" + PolicyScope + "); }", "P")]
+    [InlineData("[CedarPolicy] public static Policy P { get { return Policy.Permit(" + PolicyScope + "); } }", "P")]
+    [InlineData("[CedarPolicy] public static Policy P { get; }", "P")]
+    [InlineData("[CedarPolicy] public static string P => \"permit (principal, action, resource);\";", "P")]
+    [InlineData("[CedarPolicy] public static string P() => \"permit (principal, action, resource);\";", "P")]
+    [InlineData("[CedarPolicy] public static readonly string P = \"permit (principal, action, resource);\";", "P")]
+    [InlineData("[CedarPolicy] public string P = \"permit (principal, action, resource);\";", "P")]
+    [InlineData("[CedarPolicy] public const int P = 1;", "P")]
+    [InlineData("[CedarPolicy] public const string P = \"\";", "P")]
+    [InlineData("[CedarPolicy] public const string P = \" \\r\\n\\t \";", "P")]
+    [InlineData("[CedarPolicy] public const string P = null;", "P")]
+    [InlineData("[CedarPolicy] public static Policy P => Policies.Shared;", "Policies.Shared")]
+    [InlineData("[CedarPolicy] public static Policy P => Policy.Permit(" + PolicyScope + ").When((p, r) => true).ToString();", "Policy.Permit(" + PolicyScope + ").When((p, r) => true).ToString()")]
+    [InlineData("[CedarPolicy(Name = \"\")] public const string P = \"permit (principal, action, resource);\";", "Name = \"\"")]
+    public void Cedar009_Fires_ForAMemberThatIsNotAPolicy(string member, string expectedSpan)
+    {
+        var run = GeneratorHarness.Run(PolicySource(member));
+
+        run.DiagnosticIds.Should().Equal("CEDAR009");
+        SpanText(run, run.Diagnostics[0]).Should().Be(expectedSpan);
+        run.HasFragment.Should().BeFalse();
+        run.PoliciesJson.Should().BeNull();
+    }
+
+    [Fact]
+    public void Cedar009_NamesThePolicyAndTheReason_AndPointsToRawText()
+    {
+        var run = GeneratorHarness.Run(PolicySource("[CedarPolicy] public static readonly string P = \"permit (principal, action, resource);\";"));
+
+        run.Diagnostics[0].GetMessage().Should().Be(
+            "Policy 'P': 'P' is not a const string field. A policy is a const string field, or a static property or method that returns Policy. Use raw Cedar text ([CedarPolicy] on a const string) for this policy.");
+
+        run = GeneratorHarness.Run(TypedPolicy(".When((p, r) => r.Number.StartsWith(\"x\"))"));
+
+        run.Diagnostics[0].GetMessage().Should().StartWith("Policy 'P': the call 'r.Number.StartsWith(\"x\")' is not supported. A condition can call only Contains, Policy.Has and Policy.Entity. ");
+
+        run = GeneratorHarness.Run(PolicySource("[CedarPolicy(Name = \"\")] public const string P = \"permit (principal, action, resource);\";"));
+
+        run.Diagnostics[0].GetMessage().Should().Be("Policy 'P': the policy name is empty");
+
+        run = GeneratorHarness.Run(PolicySource("[CedarPolicy(Name = \"pinned\")] public const string P = \"\";"));
+
+        run.Diagnostics[0].GetMessage().Should().StartWith("Policy 'pinned': the policy text is empty");
+    }
+
+    [Fact]
+    public void Cedar009_ReportsOnlyTheFirstProblemOfAPolicy_AndEveryPolicyWithAProblem()
+    {
+        var run = GeneratorHarness.Run(PolicySource("""
+            [CedarPolicy] public static Policy First => Policy.Permit(principal: p => p.Is<UserRef>(), action: a => a.Equals(Acts.Read), resource: r => r.Is<Invoice>())
+                .When((p, r) => r.Number.StartsWith("x") && r.Total > 1)
+                .Unless((p, r) => r.Number.EndsWith("y"));
+            [CedarPolicy] public static Policy Second => Policy.Permit(principal: p => p.Is<UserRef>(), action: a => a.Equals(Acts.Read), resource: r => r.Is<Invoice>())
+                .When((p, r) => r.Quantity > r.Total);
+            """));
+
+        run.DiagnosticIds.Should().Equal("CEDAR009", "CEDAR009");
+        run.Diagnostics.Select(d => SpanText(run, d)).Should().Equal("r.Number.StartsWith(\"x\")", "r.Total");
+    }
+
+    [Fact]
+    public void Cedar009_ForAMethodGroupAsTheScope_PointsAtTheArgument()
+    {
+        var run = GeneratorHarness.Run(PolicySource(
+            "[CedarPolicy] public static Policy P => Policy.Permit(principal: Policies.Scope, action: a => a.Any(), resource: r => r.Any());"));
+
+        run.DiagnosticIds.Should().Equal("CEDAR009");
+        SpanText(run, run.Diagnostics[0]).Should().Be("Policies.Scope");
+    }
+
+    [Theory]
+    [InlineData("principal: p => Policies.Scope(p), action: a => a.Any(), resource: r => r.Any()", "Policies.Scope(p)")]
+    [InlineData("principal: p => { return p.Any(); }, action: a => a.Any(), resource: r => r.Any()", "p => { return p.Any(); }")]
+    [InlineData("principal: p => p.Equals(null) ? p.Any() : p.Any(), action: a => a.Any(), resource: r => r.Any()", "p.Equals(null) ? p.Any() : p.Any()")]
+    [InlineData("principal: p => p.Any(), action: a => a.GetHashCode() == 0 ? a.Any() : a.Any(), resource: r => r.Any()", "a.GetHashCode() == 0 ? a.Any() : a.Any()")]
+    public void Cedar009_ForAScopeThatIsNotOneCallOnTheParameter_PointsAtTheBody(string scope, string expectedSpan)
+    {
+        var run = GeneratorHarness.Run(PolicySource("[CedarPolicy] public static Policy P => Policy.Permit(" + scope + ");"));
+
+        run.DiagnosticIds.Should().Equal("CEDAR009");
+        SpanText(run, run.Diagnostics[0]).Should().Be(expectedSpan);
+    }
+
+    [Theory]
+    [InlineData(".When((p, r) => r.Locked)")]
+    [InlineData(".When((p, r) => (r.Locked))")]
+    [InlineData(".When(static (p, r) => r.Locked)")]
+    [InlineData(".When((UserRef p, Invoice r) => r.Locked)")]
+    [InlineData(".When(condition: (p, r) => r.Locked)")]
+    [InlineData(".When((_, r) => r.Locked)")]
+    [InlineData(".When((p, r) => true)")]
+    [InlineData(".When((p, r) => r.Locked).Unless((p, r) => !r.Locked)")]
+    [InlineData(".When((p, r) => r.Quantity == 1 + 2)")]
+    [InlineData(".When((p, r) => r.Number == Policies.Text)")]
+    [InlineData(".When((p, r) => r.Number == \"a\" + \"b\")")]
+    [InlineData(".When((p, r) => r.Color == Color.Red && r.Level == Level.High)")]
+    [InlineData(".When((p, r) => r.Tags.Contains(p.Department))")]
+    [InlineData(".When((p, r) => p.Roles.Contains(\"a\") && r.Ship.City == \"Oslo\")")]
+    [InlineData(".When((p, r) => r.Owner == p && r.Owner.Department == p.Department)")]
+    [InlineData(".When((p, r) => Policy.Has(r.Ship.City) || Policy.Has(r.Notes))")]
+    public void Cedar009_DoesNotFire_ForExpressionsThatTheTypedFormSupports(string conditions)
+    {
+        var run = GeneratorHarness.Run(TypedPolicy(conditions));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.CompilationErrors.Should().BeEmpty();
+        run.PoliciesJson.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Cedar009_ForAnEnumConstantWithoutCedarEnum_NamesTheEnum()
+    {
+        // An enum without [CedarEnum] cannot be an attribute (CEDAR003), but a constant of it can appear in a condition.
+        var run = GeneratorHarness.Run(TypedPolicy(".When((p, r) => Plain.A == Plain.B)"));
+
+        run.DiagnosticIds.Should().Equal("CEDAR009");
+        SpanText(run, run.Diagnostics[0]).Should().Be("Plain.A");
+        run.Diagnostics[0].GetMessage().Should().StartWith("Policy 'P': the enum 'Plain' has no [CedarEnum] attribute. ");
+    }
+
+    // ---- CEDAR010 PolicyAttributeUnavailable ------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(".When((p, r) => r.Unmarked == \"x\")", "r.Unmarked", "'Unmarked'", "'Invoice'", "not marked [CedarAttribute]")]
+    [InlineData(".When((p, r) => p.Hidden == \"x\")", "p.Hidden", "'Hidden'", "'UserRef'", "the stub 'Identity::User' does not declare it")]
+    [InlineData(".When((p, r) => r.FromBase == \"x\")", "r.FromBase", "'FromBase'", "'Invoice'", "declared on 'BaseInvoice'")]
+    [InlineData(".When((p, r) => r.Other.Anything == \"x\")", "r.Other.Anything", "'Anything'", "'BareRef'", "no property with this name")]
+    [InlineData(".When((p, r) => r.Missing == \"x\")", "r.Missing", "'Missing'", "'Invoice'", "no property with this name")]
+    [InlineData(".When((p, r) => r.Ship.Zip == \"x\")", "r.Ship.Zip", "'Zip'", "'Address'", "no property with this name")]
+    [InlineData(".When((p, r) => Policy.Has(r.Unmarked))", "r.Unmarked", "'Unmarked'", "'Invoice'", "not marked [CedarAttribute]")]
+    [InlineData(".When((p, r) => r.Tags.Contains(r.Unmarked))", "r.Unmarked", "'Unmarked'", "'Invoice'", "not marked [CedarAttribute]")]
+    public void Cedar010_Fires_ForAnAttributeThatTheTypeDoesNotExport(string conditions, string expectedSpan, string attribute, string type, string reason)
+    {
+        var run = GeneratorHarness.Run(TypedPolicy(conditions));
+
+        run.DiagnosticIds.Should().Equal("CEDAR010");
+        run.Diagnostics[0].Severity.Should().Be(DiagnosticSeverity.Error);
+        SpanText(run, run.Diagnostics[0]).Should().Be(expectedSpan);
+        run.Diagnostics[0].GetMessage().Should().StartWith("Policy 'P': attribute " + attribute + " is not available on " + type + ": ").And.Contain(reason);
+        run.HasFragment.Should().BeFalse();
+        run.PoliciesJson.Should().BeNull();
+    }
+
+    [Fact]
+    public void Cedar010_Fires_ForAPropertyThatIsInheritedFromAnotherAssembly()
+    {
+        var library = Library("public class LibBase { [CedarAttribute] public string FromLib { get; set; } = \"\"; }");
+
+        var run = GeneratorHarness.Run(
+            PolicySource(
+                "[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: a => a.Any(), resource: r => r.Is<LibInvoice>()).When((p, r) => r.FromLib == \"x\");",
+                extraTypes: "[CedarEntity] public class LibInvoice : LibBase { }"),
+            new[] { library });
+
+        run.DiagnosticIds.Should().Equal("CEDAR010");
+        SpanText(run, run.Diagnostics[0]).Should().Be("r.FromLib");
+        run.Diagnostics[0].GetMessage().Should().Contain("declared on 'LibBase'").And.Contain("inherited properties are not exported");
+    }
+
+    [Fact]
+    public void Cedar010_Fires_ForAnAttributeOfAPrincipalTypeOfAnotherAssembly()
+    {
+        // Is<Foreign>() is CEDAR011, so the type is named by hand here. The code does not compile, and the policy reports the attribute anyway.
+        var library = Library("[CedarEntity] public class Foreign { [CedarAttribute] public string X { get; set; } = \"\"; }");
+
+        var run = GeneratorHarness.Run(
+            PolicySource("[CedarPolicy] public static Policy P => Policy.Permit<Foreign, Invoice>(principal: p => p.Any(), action: a => a.Any(), resource: r => r.Any()).When((p, r) => p.X == \"x\");"),
+            new[] { library });
+
+        run.DiagnosticIds.Should().Equal("CEDAR010");
+        SpanText(run, run.Diagnostics[0]).Should().Be("p.X");
+        run.Diagnostics[0].GetMessage().Should().Contain("on 'Foreign'").And.Contain("declared in another assembly");
+    }
+
+    [Fact]
+    public void Cedar010_ForAnAttributeWithoutACedarType_ComesAfterTheCedar002OfItsDeclaration()
+    {
+        var run = GeneratorHarness.Run(PolicySource(
+            "[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: a => a.Any(), resource: r => r.Is<Broken>()).When((p, r) => Policy.Has(r.Weight));",
+            extraTypes: "[CedarEntity] public class Broken { [CedarAttribute] public double Weight { get; set; } }"));
+
+        run.DiagnosticIds.Should().BeEquivalentTo(new[] { "CEDAR002", "CEDAR010" });
+        run.Diagnostics.Single(d => d.Id == "CEDAR010").GetMessage().Should().Contain("has no Cedar type");
+    }
+
+    [Theory]
+    [InlineData("a => a.Any()", "(p, r, c) => c.Reason == \"x\"", "Ctx", "the context can be read only when the action scope is Equals(<an action that declares a Context>)")]
+    [InlineData("a => a.Equals(Acts.Read)", "(p, r, c) => c.Reason == \"x\"", "Ctx", "the action 'read' declares no Context")]
+    [InlineData("a => a.Equals(Acts.Other)", "(p, r, c) => c.Reason == \"x\"", "Ctx", "the action 'other' declares the context 'OtherCtx', and When<TContext> must name that type")]
+    [InlineData("a => a.Equals(Acts.Approve)", "(p, r, c) => c.Unmarked == \"x\"", "Ctx", "not marked [CedarAttribute]")]
+    [InlineData("a => a.Equals(Acts.Approve)", "(p, r, c) => c.Missing == \"x\"", "Ctx", "no property with this name")]
+    public void Cedar010_Fires_ForTheContextOfAnActionThatTheScopeDoesNotProvide(string action, string condition, string type, string reason)
+    {
+        var run = GeneratorHarness.Run(PolicySource(
+            "[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Is<UserRef>(), action: " + action + ", resource: r => r.Is<Invoice>())"
+            + ".When<Ctx>(" + condition + ");"));
+
+        run.DiagnosticIds.Should().Equal("CEDAR010");
+        run.Diagnostics[0].GetMessage().Should().Contain("on '" + type + "'").And.Contain(reason);
+        SpanText(run, run.Diagnostics[0]).Should().StartWith("c.");
+    }
+
+    [Fact]
+    public void Cedar010_DoesNotFire_ForTheContextOfTheNamedAction_AndNotForAnUnusedContextParameter()
+    {
+        var provided = GeneratorHarness.Run(PolicySource(
+            "[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Is<UserRef>(), action: a => a.Equals(Acts.Approve), resource: r => r.Is<Invoice>())"
+            + ".When<Ctx>((p, r, c) => c.Reason == \"x\" && Policy.Has(c.Reason));"));
+
+        provided.Diagnostics.Should().BeEmpty();
+        provided.PoliciesJson.Should().Contain("context.Reason == \\\"x\\\" && context has Reason");
+
+        // A three-parameter condition that never touches the context is fine, whatever the action scope is.
+        var unused = GeneratorHarness.Run(PolicySource(
+            "[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Is<UserRef>(), action: a => a.Any(), resource: r => r.Is<Invoice>())"
+            + ".When<Ctx>((p, r, c) => r.Locked);"));
+
+        unused.Diagnostics.Should().BeEmpty();
+    }
+
+    // ---- CEDAR011 PolicyTypeInvalid ---------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("principal: p => p.Is<PlainClass>(), action: a => a.Any(), resource: r => r.Any()", "PlainClass")]
+    [InlineData("principal: p => p.Any(), action: a => a.Any(), resource: r => r.Is<Ctx>()", "Ctx")]
+    [InlineData("principal: p => p.Any(), action: a => a.Any(), resource: r => r.Is<Plain>()", "Plain")]
+    [InlineData("principal: p => p.In(Policy.Entity<PlainClass>(\"x\")), action: a => a.Any(), resource: r => r.Any()", "PlainClass")]
+    [InlineData("principal: p => p.IsIn<UserRef, PlainClass>(Policy.Entity<PlainClass>(\"x\")), action: a => a.Any(), resource: r => r.Any()", "PlainClass")]
+    [InlineData("principal: p => p.IsIn<PlainClass, GroupRef>(Policy.Entity<GroupRef>(\"x\")), action: a => a.Any(), resource: r => r.Any()", "PlainClass")]
+    [InlineData("principal: p => p.Equals(Policy.Entity<Ctx>(\"x\")), action: a => a.Any(), resource: r => r.Any()", "Ctx")]
+    [InlineData("principal: p => p.Any(), action: a => a.Any(), resource: r => r.Equals(Policy.Entity<PlainClass>(\"x\"))", "PlainClass")]
+    [InlineData("principal: p => p.Is<Foreign>(), action: a => a.Any(), resource: r => r.Any()", "Foreign")]
+    [InlineData("principal: p => p.Any(), action: a => a.Any(), resource: r => r.In(Policy.Entity<Foreign>(\"x\"))", "Foreign")]
+    public void Cedar011_Fires_ForATypeThatIsNotAnEntityOrAStub(string scope, string expectedSpan)
+    {
+        var library = Library("[CedarEntity] public class Foreign { }");
+
+        var run = GeneratorHarness.Run(PolicySource("[CedarPolicy] public static Policy P => Policy.Permit(" + scope + ");"), new[] { library });
+
+        run.DiagnosticIds.Should().Equal("CEDAR011");
+        run.Diagnostics[0].Severity.Should().Be(DiagnosticSeverity.Error);
+        SpanText(run, run.Diagnostics[0]).Should().Be(expectedSpan);
+        run.Diagnostics[0].GetMessage().Should().Be("Policy 'P': '" + expectedSpan + "' is not a [CedarEntity] or [CedarExternal] type of this project");
+        run.HasFragment.Should().BeFalse();
+        run.PoliciesJson.Should().BeNull();
+    }
+
+    [Fact]
+    public void Cedar011_Fires_ForAnEntityOperandOfAnUnsupportedType()
+    {
+        var run = GeneratorHarness.Run(PolicySource(
+            "[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: a => a.Any(), resource: r => r.Any()).When((p, r) => p == Policy.Entity<PlainClass>(\"x\"));"));
+
+        run.DiagnosticIds.Should().Equal("CEDAR011");
+        SpanText(run, run.Diagnostics[0]).Should().Be("PlainClass");
+    }
+
+    [Fact]
+    public void Cedar011_DoesNotFire_ForAnEntityAStubAndTheirUids()
+    {
+        var run = GeneratorHarness.Run(PolicySource(
+            "[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.IsIn<UserRef, GroupRef>(Policy.Entity<GroupRef>(\"g\")), action: a => a.Any(), resource: r => r.Equals(Policy.Entity<Invoice>(\"i\")));"));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.PoliciesJson.Should().Contain("principal is Identity::User in Identity::Group::\\\"g\\\"").And.Contain("resource == T::Invoice::\\\"i\\\"");
+    }
+
+    // ---- CEDAR012 ActionNotDeclared ---------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("\"read\"")]
+    [InlineData("Acts.NotAnAction")]
+    [InlineData("NoContainer.Orphan")]
+    [InlineData("Policies.Text")]
+    [InlineData("Policies.Dynamic")]
+    [InlineData("LibActs.Remote")]
+    [InlineData("(string)Acts.Read + \"x\"")]
+    [InlineData("string.Empty")]
+    public void Cedar012_Fires_ForAnActionThatIsNotDeclared(string argument)
+    {
+        var library = Library("[CedarActions] public static class LibActs { [CedarAction] public const string Remote = \"remote\"; }");
+
+        var run = GeneratorHarness.Run(
+            PolicySource("[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: a => a.Equals(" + argument + "), resource: r => r.Any());"),
+            new[] { library });
+
+        run.DiagnosticIds.Should().Equal("CEDAR012");
+        run.Diagnostics[0].Severity.Should().Be(DiagnosticSeverity.Error);
+        SpanText(run, run.Diagnostics[0]).Should().Be(argument);
+        run.Diagnostics[0].GetMessage().Should().Be(
+            "Policy 'P': '" + argument + "' is not an action. Reference a field marked [CedarAction] in a type marked [CedarActions].");
+        run.HasFragment.Should().BeFalse();
+        run.PoliciesJson.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("a => a.Equals(Acts.Read)", "action == T::Action::\\\"read\\\"")]
+    [InlineData("a => a.Equals((Acts.Read))", "action == T::Action::\\\"read\\\"")]
+    [InlineData("a => a.Equals(Colors.Red)", "action == T::Action::\\\"Red\\\"")]
+    [InlineData("a => a.Equals(action: Acts.Approve)", "action == T::Action::\\\"approve\\\"")]
+    [InlineData("a => a.Any()", "action,")]
+    public void Cedar012_DoesNotFire_ForAConstantOrAnEnumMemberOfAnActionsType(string action, string expectedText)
+    {
+        var run = GeneratorHarness.Run(PolicySource(
+            "[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: " + action + ", resource: r => r.Any());",
+            extraTypes: "[CedarActions] public enum Colors { [CedarAction] Red }"));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.PoliciesJson.Should().Contain(expectedText);
+    }
+
+    // ---- CEDAR006 for policy names ----------------------------------------------------------------------------
+
+    [Fact]
+    public void Cedar006_Fires_ForTwoPoliciesWithOnePinnedName_OnTheSecondDeclaration()
+    {
+        var run = GeneratorHarness.Run(PolicySource("""
+            [CedarPolicy(Name = "same")] public const string One = "permit (principal, action, resource);";
+            [CedarPolicy(Name = "same")] public const string Two = "forbid (principal, action, resource);";
+            [CedarPolicy(Name = "same")] public const string Three = "forbid (principal, action, resource);";
+            """));
+
+        run.DiagnosticIds.Should().Equal("CEDAR006", "CEDAR006");
+        run.Diagnostics[0].GetMessage().Should().Be("Policy name 'same' is declared more than once");
+        run.Diagnostics.Select(d => SpanText(run, d)).Should().Equal("Two", "Three");
+        run.HasFragment.Should().BeFalse();
+        run.PoliciesJson.Should().BeNull();
+    }
+
+    [Fact]
+    public void Cedar006_Fires_WhenAPinnedNameEqualsTheNameOfAnotherMember()
+    {
+        var run = GeneratorHarness.Run(PolicySource("""
+            [CedarPolicy(Name = "Other")] public const string First = "permit (principal, action, resource);";
+            [CedarPolicy] public const string Other = "forbid (principal, action, resource);";
+            """));
+
+        run.DiagnosticIds.Should().Equal("CEDAR006");
+        SpanText(run, run.Diagnostics[0]).Should().Be("Other");
+        run.Diagnostics[0].GetMessage().Should().Be("Policy name 'Other' is declared more than once");
+    }
+
+    [Fact]
+    public void Cedar006_Fires_ForTwoMembersWithOneNameInDifferentClasses()
+    {
+        var run = GeneratorHarness.Run(Sources.Bare("""
+            public static class One { [CedarPolicy] public const string Same = "permit (principal, action, resource);"; }
+            public static class Two { [CedarPolicy] public const string Same = "forbid (principal, action, resource);"; }
+            """));
+
+        run.DiagnosticIds.Should().Equal("CEDAR006");
+        run.Diagnostics[0].Location.GetLineSpan().StartLinePosition.Line.Should().Be(
+            run.OutputCompilation.SyntaxTrees.Single().GetText().Lines.First(line => line.ToString().Contains("class Two")).LineNumber);
+    }
+
+    [Fact]
+    public void Cedar006_ForPolicies_UsesFilePathThenPositionToPickTheOriginal()
+    {
+        var compilation = GeneratorHarness.CreateCompilation(new[]
+        {
+            ("B.cs", "using Oproto.Cedar;\n[assembly: CedarNamespace(\"T\")]\npublic static class InB { [CedarPolicy(Name = \"dup\")] public const string X = \"permit (principal, action, resource);\"; }"),
+            ("A.cs", "using Oproto.Cedar;\npublic static class InA { [CedarPolicy(Name = \"dup\")] public const string Y = \"forbid (principal, action, resource);\"; }"),
+        });
+        var run = GeneratorHarness.Run(compilation);
+
+        run.DiagnosticIds.Should().Equal("CEDAR006");
+        run.Diagnostics[0].Location.GetLineSpan().Path.Should().Be("B.cs");
+        SpanText(run, run.Diagnostics[0]).Should().Be("X");
+    }
+
+    [Fact]
+    public void Cedar006_DoesNotFire_ForDistinctNames_AndPolicyNamesAreASeparateNameSpaceFromTypesAndActions()
+    {
+        var run = GeneratorHarness.Run(PolicySource("""
+            [CedarPolicy(Name = "Invoice")] public const string AsTheEntity = "permit (principal, action, resource);";
+            [CedarPolicy(Name = "read")] public const string AsTheAction = "forbid (principal, action, resource);";
+            [CedarPolicy] public const string Plain = "forbid (principal, action, resource);";
+            """));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.CompilationErrors.Should().BeEmpty();
+        run.PoliciesJson.Should().Contain("\"name\": \"Invoice\"").And.Contain("\"name\": \"read\"").And.Contain("\"name\": \"Plain\"");
+    }
+
+    // ---- policies and the other diagnostics -------------------------------------------------------------------
+
+    [Fact]
+    public void Cedar001_Fires_ForAProjectWithOnlyPolicies_AndNoNamespace_OnTheFirstPolicy()
+    {
+        var run = GeneratorHarness.Run(Sources.Bare("""
+            public static class Policies
+            {
+                [CedarPolicy] public const string First = "permit (principal, action, resource);";
+                [CedarPolicy] public const string Second = "forbid (principal, action, resource);";
+            }
+            """, cedarNamespace: null));
+
+        run.DiagnosticIds.Should().Equal("CEDAR001");
+        SpanText(run, run.Diagnostics[0]).Should().Be("First");
+        run.HasFragment.Should().BeFalse();
+        run.PoliciesJson.Should().BeNull();
+    }
+
+    [Fact]
+    public void AProjectWithOnlyPolicies_AndANamespace_EmitsASchemaWithEmptyEntityTypesAndTheManifest()
+    {
+        var run = GeneratorHarness.Run(Sources.Bare(
+            "public static class Policies { [CedarPolicy] public const string First = \"permit (principal, action, resource);\"; }",
+            "Only"));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.HasFragment.Should().BeTrue();
+        run.ActionNamesSource.Should().BeNull();
+        using var document = System.Text.Json.JsonDocument.Parse(run.SchemaJson!);
+        document.RootElement.GetProperty("Only").GetProperty("entityTypes").EnumerateObject().Should().BeEmpty();
+        document.RootElement.GetProperty("Only").GetProperty("actions").EnumerateObject().Should().BeEmpty();
+        run.PoliciesJson.Should().Contain("\"namespace\": \"Only\"").And.Contain("\"name\": \"First\"");
+    }
+
+    [Fact]
+    public void APolicyWithAnError_SuppressesTheFragmentAndTheActionNames()
+    {
+        var run = GeneratorHarness.Run(PolicySource(
+            "[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: a => a.Equals(\"read\"), resource: r => r.Any());"));
+
+        run.DiagnosticIds.Should().Equal("CEDAR012");
+        run.HasFragment.Should().BeFalse();
+        run.ActionNamesSource.Should().BeNull();
+        run.SchemaJson.Should().BeNull();
+        run.PoliciesJson.Should().BeNull();
+    }
+
+    [Fact]
+    public void AnyOtherCedarError_SuppressesTheManifestToo()
+    {
+        var run = GeneratorHarness.Run(PolicySource(
+            "[CedarPolicy] public const string Fine = \"permit (principal, action, resource);\";",
+            extraTypes: "[CedarEntity] public class Broken { [CedarAttribute] public double Weight { get; set; } }"));
+
+        run.DiagnosticIds.Should().Equal("CEDAR002");
+        run.HasFragment.Should().BeFalse();
+        run.PoliciesJson.Should().BeNull();
+    }
+
+    [Fact]
+    public void ACedarPolicyOnAnEnumMember_IsIgnored()
+    {
+        // [CedarPolicy] is allowed on every field, so an enum member compiles. The generator reads only the declarations
+        // that its syntax predicate accepts, and an enum member is not one of them.
+        var run = GeneratorHarness.Run(Sources.Bare("public enum Marker { [CedarPolicy] Member }"));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.HasFragment.Should().BeFalse();
+    }
+
+    [Fact]
+    public void APolicyCompilationError_ReportsADiagnosticInsteadOfThrowing()
+    {
+        // The conditions refer to a type that does not exist, and the call chain is incomplete.
+        var run = GeneratorHarness.Run(PolicySource("""
+            [CedarPolicy] public static Policy A => Policy.Permit(principal: p => p.Is<Nothing>(), action: a => a.Equals(Nothing.X), resource: r => r.Any()).When((p, r) => r.Foo == 1);
+            [CedarPolicy] public static Policy B => Policy.Permit(principal: p =>, action: , resource: r => r.Any());
+            [CedarPolicy] public static Policy C => Policy.Permit();
+            [CedarPolicy] public static Policy D => Nothing.Build();
+            [CedarPolicy] public static Policy E => Policy.Permit(principal: p => p.Any(), action: a => a.Any(), resource: r => r.Any()).When((p, r) => ;
+            """));
+
+        run.GeneratorException.Should().BeNull();
+        run.DiagnosticIds.Where(id => id.StartsWith("CEDAR", StringComparison.Ordinal)).Should().NotBeEmpty();
+        run.HasFragment.Should().BeFalse();
     }
 }

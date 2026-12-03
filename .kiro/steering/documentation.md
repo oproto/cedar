@@ -4,7 +4,7 @@ This steering file defines documentation standards for Oproto.Cedar to ensure co
 
 ## API Style Priority
 
-The schema API is attribute based and has one style. The presentation order of typed forms versus raw-text forms for policies will be defined once the policy design settles. Until then, examples may only show APIs that exist and compile. Actions and policies are not implemented, so they appear only in `docs/design/` as `csharp skip` sketches.
+The schema and action APIs are attribute based and have one style. Policies have a raw-text form and a typed form. `docs/policies/policies.md` presents raw text first and the typed form second, and the order may change once the design settles. Examples may only show APIs that exist and compile.
 
 ## Method Verification Rules
 
@@ -205,7 +205,7 @@ Automatic agent hooks for documentation updates are not used. Documentation need
 
 ## Steering Document Synchronization (cedar.md)
 
-The `.kiro/steering/cedar.md` file is a compact API reference for AI assistants in consuming projects. It covers the schema API that exists today and must stay synchronized with the actual API surface. Extend it when actions and policies are implemented.
+The `.kiro/steering/cedar.md` file is a compact API reference for AI assistants in consuming projects. It covers the schema, action and policy API that exists today and must stay synchronized with the actual API surface. Extend it when the merge tool is implemented.
 
 - Update it whenever the public API changes.
 - Keep it under 500 lines. Run `wc -l .kiro/steering/cedar.md`. If it is over 500 lines, consolidate or remove less critical examples.
