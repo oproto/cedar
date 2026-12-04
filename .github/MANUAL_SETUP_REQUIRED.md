@@ -14,6 +14,7 @@ Repository: `https://github.com/oproto/cedar`
 - [ ] Enable Dependabot version updates (Settings → Code security). `dependabot.yml` only enables GitHub Actions updates. NuGet updates are switched off on purpose.
 - [ ] Create the labels the workflows and Dependabot use: `ci-failure` (used by `failure-notification.yml`) and `dependencies` (used by `dependabot.yml`; Dependabot also uses `github-actions`).
 - [ ] Make sure the team or user `oproto/maintainers` named in `dependabot.yml` exists, or change the reviewers and assignees.
+- [ ] Enable private vulnerability reporting (Settings → Code security → Private vulnerability reporting). `SECURITY.md` names the "Report a vulnerability" button in the Security tab as the only private channel, and the button does not exist until this setting is on.
 - [ ] Decide whether a `develop` branch exists. The repository starts with `main` only. The workflows also list `develop`, `release/**` and `hotfix/**`, which is harmless when they do not exist. If `develop` is created, add it to the Dependabot configuration as `target-branch` and protect it like `main`.
 
 ## 2. Branch protection
@@ -54,7 +55,7 @@ The NuGet.org trusted publishing policies below name this environment. The names
 ## 5. NuGet.org account
 
 - [ ] Create or sign in to the NuGet.org account that will own the packages.
-- [ ] Reserve the `Oproto.Cedar` package ID prefix (request a reserved prefix on nuget.org), so that other publishers cannot take IDs under it.
+- [ ] Optional, and not needed to publish: reserve the package ID prefix so that other publishers cannot take IDs under it. There is no form on nuget.org. Send an email to `account@nuget.org` with the owner display name of the account that owns the packages and the prefix you want (for example `Oproto.*`). The NuGet team reviews it and replies with an acceptance or the criteria that caused a rejection. See [ID Prefix Reservation](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation).
 - [ ] For each package, create a Trusted Publishing policy (nuget.org → account menu → Trusted Publishing) with these values:
 
   | Field | Value |
@@ -64,7 +65,7 @@ The NuGet.org trusted publishing policies below name this environment. The names
   | Workflow file | `release.yml` |
   | Environment | `production` |
 
-  The packages are `Oproto.Cedar`, `Oproto.Cedar.Merge`, `Oproto.Cedar.Merge.Tool` and `Oproto.Cedar.Merge.Cdk`.
+  The packages are `Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool`. The placeholder projects `Oproto.Cedar.Merge.Cdk` and `Oproto.Cedar.Merge.Lambda` are not packed, so they need no policy.
 - [ ] Register the policy before the first tag is pushed. The first publish of a package ID may need the policy to exist already, because the ID does not exist on nuget.org until then.
 
 ## Prerequisites for the checks above
@@ -77,12 +78,13 @@ The NuGet.org trusted publishing policies below name this environment. The names
 
 - [ ] GitHub Actions and Dependabot enabled
 - [ ] `ci-failure` and `dependencies` labels created
+- [ ] Private vulnerability reporting enabled
 - [ ] `main` branch protection configured
 - [ ] `develop` decision made (and branch protection configured if it exists)
 - [ ] `production` environment created
 - [ ] `NUGET_USER` variable set
 - [ ] `Oproto.Cedar` prefix reserved on NuGet.org
-- [ ] Trusted Publishing policy created for each of the four packages
+- [ ] Trusted Publishing policy created for each of the three packages
 - [ ] Configuration verified with a test PR
 - [ ] Date completed: __________
 - [ ] Configured by: __________

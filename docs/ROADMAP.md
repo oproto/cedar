@@ -9,7 +9,16 @@ keywords: ["roadmap", "deferred", "runtime", "verified permissions"]
 
 # Roadmap
 
-Ideas and deferred work. Nothing here is committed or scheduled.
+Ideas and deferred work. Nothing here is committed or scheduled, except that the first section lists what the maintainers want next.
+
+## Wanted soon
+
+The maintainers plan to run the merge in their own CI/CD pipelines, so these two are wanted soon. Neither has a design yet.
+
+- **A Lambda wrapper for the merge tool**: a Lambda function that runs the merge, for pipelines that cannot install the `cedar-merge` tool. The placeholder project `Oproto.Cedar.Merge.Lambda` is where it would live.
+- **An AWS CDK construct for the merge**: a construct that runs the merge in AWS. The placeholder project `Oproto.Cedar.Merge.Cdk` is where it would live.
+
+Both projects are in the solution as placeholders. They are not packed or published until they are implemented.
 
 ## Deferred
 

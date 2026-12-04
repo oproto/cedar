@@ -43,7 +43,7 @@ Exit code `0` means success, `1` means the merge found errors (only the report i
 Every output file is UTF-8 without a byte order mark, with LF line breaks and one trailing newline. Output contains no timestamp, no version and no absolute path.
 ## What it does not do
 - It does not fetch fragments. Getting the files of every repository into one folder is the job of the pipeline, see [CI Recipe](ci-recipe.md).
-- It does not deploy anything. It writes a file that `aws verifiedpermissions put-schema` can read. Verified Permissions has not been used to check the output.
+- It does not deploy anything. It writes a file that `aws verifiedpermissions put-schema` can read. One manual run of the example output against Verified Permissions was accepted, see [Verify with Verified Permissions](verify-with-verified-permissions.md).
 - It does not parse Cedar policy text. The check for a policy template whose principal or resource is unconstrained is not implemented, because it needs a Cedar parser. Run `cedar validate` (`--cedar-validate`) and Verified Permissions for that. See [Profiles and Limits](profiles.md#what-is-not-checked).
 - It does not compare schemas between runs, and it has no action hierarchies or stock types.
 ## Pages
@@ -52,5 +52,6 @@ Every output file is UTF-8 without a byte order mark, with LF line breaks and on
 - [Profiles and Limits](profiles.md): the Verified Permissions limits and how to change them
 - [Command-Line Reference](cli.md): every option, the config file, outputs and exit codes
 - [CI Recipe](ci-recipe.md): a pipeline that merges the fragments and calls `put-schema`
+- [Verify with Verified Permissions](verify-with-verified-permissions.md): a manual script that checks the merged output against the real service
 - [Library](library.md): `CedarMerger`, `FragmentFolder`, `MergeResult` and a custom `ITargetProfile`
 - [Diagnostics](diagnostics.md): `CEDARM001` to `CEDARM101`

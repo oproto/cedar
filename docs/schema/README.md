@@ -81,7 +81,7 @@ The schema has this layout. Keys are sorted ordinally, so the output is stable a
 `commonTypes` is present only when the project declares a record type. `actions` has one entry per declared action, see [Actions](../policies/actions.md), and is an empty object when the project declares none. A Cedar namespace object must contain `actions`.
 
 ## Validating the output
-The [merge tool](../merge/README.md) combines the fragments of several projects and can run `cedar validate` on the result. `tests/fixtures/cedar/validate.sh` builds the example, merges its generated files with the hand-written fragment of the owner of the identity types using `cedar-merge merge --cedar-validate`, and checks the generated policies against the merged schema. CI runs it in the `cedar-validation` job. Amazon Verified Permissions has not been used to check the output.
+The [merge tool](../merge/README.md) combines the fragments of several projects and can run `cedar validate` on the result. `tests/fixtures/cedar/validate.sh` builds the example, merges its generated files with the hand-written fragment of the owner of the identity types using `cedar-merge merge --cedar-validate`, and checks the generated policies against the merged schema. CI runs it in the `cedar-validation` job. One manual run of the merged example output against Amazon Verified Permissions was accepted, see [Verify with Verified Permissions](../merge/verify-with-verified-permissions.md).
 
 ## Pages
 - [Declaring Entities](declaring-entities.md): namespace, entities, attributes, enums, records and `From`

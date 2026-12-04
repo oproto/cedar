@@ -82,6 +82,7 @@ The job names in the workflows produce these check names:
 - `Unit Tests (windows-latest)`
 - `Unit Tests (macos-latest)`
 - `Cedar Validation`
+- `AOT Smoke Test` (not in the list of required checks)
 
 **PR Validation** (`pr-validation.yml`):
 - `Validate PR`
@@ -104,6 +105,14 @@ The `cedar-validation` job in `test.yml` runs on `ubuntu-latest`.
 - **CLI version:** `CEDAR_CLI_VERSION` in the job's `env` pins the `cedar-policy-cli` crate. The job builds it with `cargo install --locked` and caches `~/.cargo/bin/cedar` under a key that includes the version. Changing the pin changes the key.
 - **Status check:** the check is named `Cedar Validation`.
 
+## AOT Smoke Test
+
+The `aot-smoke` job in `test.yml` runs on `ubuntu-latest`.
+
+- **What it checks:** `tests/aot-smoke/run.sh` publishes `tests/aot-smoke` with `PublishAot=true`, runs the native binary and checks its output and exit code. The project uses `Oproto.Cedar` (with its generator output) and `Oproto.Cedar.Merge`. A trim or AOT warning in the project or in either library is an error. `Oproto.Cedar.Merge.Tool` is a regular .NET tool and is not covered.
+- **Toolchain:** the job installs `clang` and `zlib1g-dev` with `apt-get`, which native AOT needs on Linux.
+- **Status check:** the check is named `AOT Smoke Test`. It is not in the required status checks of `.github/BRANCH_PROTECTION_SETUP.md` and `.github/BRANCH_PROTECTION_QUICK_REFERENCE.md`. Add it there only after it has passed on the first pull requests. Until then a failure still shows on the pull request.
+
 ## Docs Validation
 
 `docs-validation.yml` runs `tools/docs-validate` on one `ubuntu-latest` job. See [tools/docs-validate/README.md](../tools/docs-validate/README.md).
@@ -121,7 +130,7 @@ The `cedar-validation` job in `test.yml` runs on `ubuntu-latest`.
 3. Create and push version tag: `git tag v1.0.0 && git push origin v1.0.0`
 4. Release workflow automatically:
    - Validates the tag format and, for stable versions, the CHANGELOG.md entry
-   - Builds and packs `Oproto.Cedar`, `Oproto.Cedar.Merge`, `Oproto.Cedar.Merge.Tool` and `Oproto.Cedar.Merge.Cdk`
+   - Builds and packs `Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool` (the placeholder projects `Oproto.Cedar.Merge.Cdk` and `Oproto.Cedar.Merge.Lambda` are not packed)
    - Fails if any `Oproto.Cedar*` dependency of a package has a version other than the release version
    - Creates the GitHub Release with the packages attached
    - Publishes the packages to NuGet.org with trusted publishing, in the `production` environment

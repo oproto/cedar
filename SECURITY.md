@@ -16,10 +16,7 @@ We take security vulnerabilities seriously. If you discover a security vulnerabi
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-Instead, please report them privately by:
-
-1. **GitHub Security Advisories**: Use the "Report a vulnerability" feature in the Security tab of the repository.
-2. **Email**: Send details to [security@oproto.com](mailto:security@oproto.com). This address is unconfirmed; see `PLACEHOLDERS.md`.
+Instead, please report them privately through **GitHub private vulnerability reporting**: open the Security tab of the repository and choose "Report a vulnerability". This is the only private channel for this project.
 
 ### What to Include
 

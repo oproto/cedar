@@ -6,7 +6,7 @@ keywords: ["Oproto.Cedar.Merge", "CedarMerger", "FragmentSource", "FragmentFolde
 ---
 [Documentation](../README.md) > [Merge Tool](README.md) > Library
 # Library
-`Oproto.Cedar.Merge` holds everything the tool does except reading arguments and writing files. All types are in the namespace `Oproto.Cedar.Merge`. The library is synchronous, works in memory and uses no reflection, so it is AOT and trimmer safe.
+`Oproto.Cedar.Merge` holds everything the tool does except reading arguments and writing files. All types are in the namespace `Oproto.Cedar.Merge`. The library is synchronous, works in memory and uses no reflection, so it is AOT and trimmer safe. CI checks this: `tests/aot-smoke` calls `CedarMerger.Merge` in a binary that is published with `PublishAot` and runs it on Linux. The check covers the library only. The `cedar-merge` tool is a regular .NET tool.
 | Type | Role |
 |------|------|
 | `FragmentSource` | The three texts of one project and its name |

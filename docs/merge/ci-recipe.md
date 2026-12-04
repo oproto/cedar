@@ -6,7 +6,7 @@ keywords: ["ci", "pipeline", "github actions", "put-schema", "aws verifiedpermis
 ---
 [Documentation](../README.md) > [Merge Tool](README.md) > CI Recipe
 # CI Recipe
-The merge tool reads files from a folder. It does not fetch fragments from other repositories, from a package feed or from S3. Getting the files into one folder is the job of your pipeline. This page shows one way to do it. It is a sketch, not a tested pipeline: the file names and the AWS account settings are yours to fill in, and Verified Permissions was not used to check it.
+The merge tool reads files from a folder. It does not fetch fragments from other repositories, from a package feed or from S3. Getting the files into one folder is the job of your pipeline. This page shows one way to do it. It is a sketch, not a tested pipeline: the file names and the AWS account settings are yours to fill in, and the pipeline itself was not run against Verified Permissions. The merged output of the example was accepted in one manual run, see [Verify with Verified Permissions](verify-with-verified-permissions.md).
 ## The flow
 1. Each repository builds its project. The build task writes `bin/cedar/<AssemblyName>.cedar*.json`.
 2. Each repository uploads those files as a build artifact, or to a bucket, under a name that identifies the project.
