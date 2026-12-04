@@ -25,7 +25,7 @@ Values in this repository that are placeholders or copied from another project a
 - The docs domain is not decided yet. The placeholder `https://TODO-cedar-docs-domain.example` stays in the documentation until it is. The package project URL does not use it: it points to the repository. The name "Cedar" is generic, and the maintainer has not chosen a domain.
 - The package icon is deferred. `docs/assets/icon.png` is a solid-colour stand-in, and a real icon is not needed for an alpha.
 
-- NuGet badges are not in the README because nothing is published. Add them after the first publish.
+- The NuGet badges in the README show the latest version including pre-releases (`nuget/vpre`). They display "package not found" until the first publish.
 - No `CODE_OF_CONDUCT.md` exists. Neither reference repository has one.
 - `compass.yml` from FDDB was not copied (it carries Atlassian identifiers).
 - `.github/dependabot.yml` has no `target-branch` (FDDB targets `develop`). The cedar repository starts with `main` only, and Dependabot errors on a missing target branch. Create `develop` and set `target-branch`, or keep `main`.
