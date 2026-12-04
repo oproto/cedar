@@ -12,7 +12,7 @@ The Cedar CLI validates the output of the generator and the merge tool in CI. `t
 2. Prints the AWS account id and the region, and asks for confirmation. Without the confirmation it does nothing.
 3. Creates a temporary policy store with validation mode `STRICT` and deletion protection disabled.
 4. Calls `aws verifiedpermissions put-schema` with the put-schema file.
-5. Creates every static policy of the merged policy manifest with `create-policy`, and every template with `create-policy-template`, passing the policy name from the manifest as `--name`. It then looks each one up by `name/<name>` and checks once that a second policy with the same name is rejected.
+5. Creates every static policy of the merged policy manifest with `create-policy`, and every template with `create-policy-template`, passing `name/<policy name from the manifest>` as `--name`. It then looks each one up by that name and checks once that a second policy with the same name is rejected.
 6. Prints `ok <name>` for each success and `FAIL <name>: <service error>` with the exact error text of the service for each failure.
 7. Deletes the policy store when the script ends, from a trap, so also after a failed call, a failed policy or Ctrl-C. If the delete fails, the script says so, prints the policy store id and the command to delete it by hand, and exits with 1.
 The exit code is 0 when every call succeeded, 1 when a call failed and 2 for a usage error.
@@ -51,7 +51,7 @@ Each assumption is a place where the real service may disagree with the Cedar CL
 | **The put-schema wrapper.** The file is `{"cedarJson": "<compact schema as a string>"}`, passed as `--definition file://...`. | `put-schema` accepts the file, and the printed namespaces match the merged schema. | Confirmed: `put-schema` accepted the file. |
 | **How the 100000-byte limit is counted.** `CEDARM031` measures the compact UTF-8 schema. The service may count another form, for example the escaped string in the wrapper. | The script prints the size of the `cedarJson` string. To find the boundary, merge with `--max-schema-bytes` raised, and put schemas of growing size. Record the size at which `put-schema` fails. | Not exercised: the schema was 1536 bytes. |
 | **Templates.** Templates are created with `create-policy-template` from the generated statement. The service has a check for an unconstrained template that the merge tool does not have. | Every template in the manifest is created, or the service error is printed. | Confirmed: the template of the example was created. |
-| **Policy names.** The `name` field of `create-policy` and `create-policy-template` is unique in the store, is at most 150 characters, matches `[a-zA-Z0-9-/_]*`, and can stand in for the policy ID as `name/<name>` according to the API reference. The script sends the manifest name as `--name`. | Each policy is created, `get-policy` finds it as `name/<name>`, and a second policy with the same name is rejected with a `ConflictException`. | Not run yet. |
+| **Policy names.** The `name` field of `create-policy` and `create-policy-template` is unique in the store, is at most 150 characters, matches `[a-zA-Z0-9-/_]*`, and can stand in for the policy ID as `name/<name>` according to the API reference. The script sends `name/<manifest name>` as `--name`. | Each policy is created, `get-policy` finds it by that name, and a second policy with the same name is rejected with a `ConflictException`. | Confirmed, with the `name/` prefix required on create: see the second run. |
 | **Cedar 4 acceptance of the generated text.** The Cedar CLI is pinned to one version (`CEDAR_CLI_VERSION` in `test.yml`). The service runs its own Cedar version. | Every static policy is created under `STRICT` validation, or the service error is printed. | Confirmed for the four static policies of the example. |
 Under `STRICT` mode the service validates each policy against the schema, so a failing policy that the Cedar CLI accepted is a finding too.
 ## Result of the first run
@@ -60,7 +60,11 @@ Under `STRICT` mode the service validates each policy against the schema, so a f
 - The four static policies and the one template of the example were created under `STRICT` validation. The generated Cedar text, including the typed policies, was accepted.
 - Not exercised by this input: an action with an empty `principalTypes` or `resourceTypes` array, a schema near the 100000-byte limit, and annotations in policy text (the generator writes none).
 - The first attempt failed before anything was created because the script passed `--deletion-protection mode=DISABLED`. The AWS CLI takes the plain value `DISABLED`. The script was fixed.
-- The `create-policy` and `create-policy-template` calls of the AWS CLI have a `name` field. The script does not set it, and its effect has not been looked into.
+- The `create-policy` and `create-policy-template` calls of the AWS CLI have a `name` field. The first run did not set it.
+
+The second run, the same day, passed the manifest name as `--name`:
+- The service rejected the plain name with `Name must start with 'name/' prefix`. With the prefix (`name/ApproversNeedMfa`), the four static policies and the template were created, `get-policy` and `get-policy-template` found each one by that name, and a second policy with the same name was rejected with a `ConflictException`. Policy names are therefore usable as stable identities. The script now always sends the prefixed name. A third run with that final script passed in the same way: `policies created: 5 of 5, failed: 0`, every lookup by name worked, the duplicate name was rejected, and the policy store was deleted.
+- Not exercised: names with characters outside `[a-zA-Z0-9-/_]`, names at the length limit, and whether `update-policy` or a policy store alias interacts with names.
 ## What to record afterwards
 Write the result in the pull request or in an issue, and add to the result above:
 - The date, the region, the AWS CLI version (the script prints it), and the version of `cedar-merge` and of the Cedar CLI that built and validated the input.

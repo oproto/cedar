@@ -51,7 +51,8 @@ The manifest is one JSON file per project. Each policy has a name, a kind, an op
 
 - `kind` is `template` when the text contains a `?principal` or `?resource` slot, and `static` otherwise. The typed form never produces a template.
 - `description` is present only when the policy declares one.
-- The statements carry no `@id` annotation or any other annotation. Whether Amazon Verified Permissions accepts annotations in static policies has not been verified.
+- The statements carry no `@id` annotation or any other annotation. Whether Amazon Verified Permissions accepts annotations in static policies has not been verified. The policy name does not need one: `create-policy` takes a `name` parameter, and a manual run confirmed that the manifest name works there when it is sent as `name/<name>`. See [Verify with Verified Permissions](../merge/verify-with-verified-permissions.md).
+- Verified Permissions limits a policy name to the characters `a-z A-Z 0-9 - / _` and 150 characters including the `name/` prefix, according to its API reference. A pinned `Name` or a member name outside that is not checked by the generator or the merge tool, and the service rejects it.
 - A manifest is deterministic: the same code gives the same bytes, whatever the order of the files in the project.
 
 `formatVersion` is the number `1` and `assembly` is the name of the compilation that wrote the file. `cedar validate --policies` reads Cedar text, not this manifest. The [merge tool](../merge/README.md) merges the manifests of several projects and runs `cedar validate` on the result (`--cedar-validate`). To validate the policies of one project alone with the Cedar CLI, join the statements:

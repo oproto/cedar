@@ -81,7 +81,8 @@ if [ -z "$profile" ] && [ -z "${AWS_ACCESS_KEY_ID:+set}" ]; then
     die "no credentials selected. Pass --profile (use 'default' for the default profile) or set AWS_PROFILE"
 fi
 
-aws_base=(aws --region "$region" --no-cli-pager --output json)
+# --cli-error-format json prints the field list of a ValidationException instead of "<complex value>".
+aws_base=(aws --region "$region" --no-cli-pager --output json --cli-error-format json)
 if [ -n "$profile" ]; then
     aws_base+=(--profile "$profile")
 fi
@@ -107,6 +108,16 @@ aws_call() {
     aws_output="$("${aws_base[@]}" "$@" 2>&1)" || status=$?
     return "$status"
 }
+
+# The service requires a policy name to start with "name/" ("Name must start with 'name/' prefix"). The name that the
+# service stores and that a lookup uses is therefore "name/<policy name from the manifest>".
+call_with_name() {
+    local policy_name="$1"
+    shift
+    used_name="name/$policy_name"
+    aws_call "$@" --name "$used_name"
+}
+used_name=""
 
 cleanup() {
     local status=$?
@@ -207,12 +218,12 @@ while [ "$index" -lt "$count" ]; do
             definition_file="$work/policy-$index.json"
             jq -n --arg d "$desc" --rawfile s "$statement_file" '{static: {description: $d, statement: $s}}' > "$definition_file"
             echo "-- $name (static)"
-            if aws_call verifiedpermissions create-policy --policy-store-id "$store_id" --name "$name" --definition "file://$definition_file"; then
+            if call_with_name "$name" verifiedpermissions create-policy --policy-store-id "$store_id" --definition "file://$definition_file"; then
                 echo "ok   $name"
                 successes=$((successes + 1))
                 # The name is meant to identify the policy in the store. Look it up by name, with the prefix "name/".
-                if aws_call verifiedpermissions get-policy --policy-store-id "$store_id" --policy-id "name/$name"; then
-                    echo "ok   lookup by name: name/$name"
+                if aws_call verifiedpermissions get-policy --policy-store-id "$store_id" --policy-id "$used_name"; then
+                    echo "ok   lookup by name of $name"
                 else
                     echo "FAIL lookup by name of $name: $aws_output" >&2
                     failures=$((failures + 1))
@@ -220,7 +231,7 @@ while [ "$index" -lt "$count" ]; do
                 # A second policy with the same name must be rejected. Check it once, with the first static policy.
                 if [ "$duplicate_checked" -eq 0 ]; then
                     duplicate_checked=1
-                    if aws_call verifiedpermissions create-policy --policy-store-id "$store_id" --name "$name" --definition "file://$definition_file"; then
+                    if aws_call verifiedpermissions create-policy --policy-store-id "$store_id" --name "$used_name" --definition "file://$definition_file"; then
                         if [ "$dry_run" -eq 1 ]; then
                             echo "DRY RUN: a second policy named $name must be rejected with a ConflictException"
                         else
@@ -238,12 +249,12 @@ while [ "$index" -lt "$count" ]; do
             ;;
         template)
             echo "-- $name (template)"
-            if aws_call verifiedpermissions create-policy-template --policy-store-id "$store_id" --name "$name" \
+            if call_with_name "$name" verifiedpermissions create-policy-template --policy-store-id "$store_id" \
                     --description "$desc" --statement "file://$statement_file"; then
                 echo "ok   $name"
                 successes=$((successes + 1))
-                if aws_call verifiedpermissions get-policy-template --policy-store-id "$store_id" --policy-template-id "name/$name"; then
-                    echo "ok   lookup by name: name/$name"
+                if aws_call verifiedpermissions get-policy-template --policy-store-id "$store_id" --policy-template-id "$used_name"; then
+                    echo "ok   lookup by name of template $name"
                 else
                     echo "FAIL lookup by name of template $name: $aws_output" >&2
                     failures=$((failures + 1))
