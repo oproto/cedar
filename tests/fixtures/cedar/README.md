@@ -14,10 +14,12 @@ This directory holds the hand-written parts of the `cedar-validation` CI job. No
 8. Negative check 2: `policies-invalid.cedar` with the merged schema must fail with exit code 3 and name `Nope`.
 9. Negative check 3: the merged schema with `Billing.actions` emptied must fail the generated policies with exit code 3 and name `readInvoice`. This shows that the policies are checked against the generated actions.
 
+10. Probe check: copies the example fragments, the identity fixture and `probe-empty-applies-to/` to `artifacts/cedar/fragments-with-probe/` and runs `cedar-merge merge --cedar-validate --put-schema-out` on them into `artifacts/cedar/with-probe`. It must exit 0, the merged schema must keep the empty `principalTypes` and `resourceTypes` arrays of the probe, and the put-schema file must hold the two probe actions.
 | File | Role |
 |------|------|
 | `identity/Identity.cedarschema.json` | Hand-written schema of the owner of `Identity::User`, `Identity::Group` and `Identity::Tenant` |
 | `identity/Identity.cedarexternals.json` | Its externals file (no external types), so the folder is a complete merge source |
+| `probe-empty-applies-to/Probe.cedarschema.json`, `Probe.cedarexternals.json` | A probe for Verified Permissions: a project `Probe` with an action whose `principalTypes` and `resourceTypes` are both empty, and one whose `resourceTypes` is empty. The files are the generator output for the source in `ProbeFixtureTests`, which fails when they differ. The Cedar CLI accepts them. Whether the service does is not known: see [Verify with Verified Permissions](../../../docs/merge/verify-with-verified-permissions.md#probe-empty-appliesto-arrays) |
 | `policies-invalid.cedar` | A policy that uses `resource.Nope` and must not validate (negative check) |
 | `validate.sh` | The script that CI runs. It builds and runs the merge tool from the repository |
 

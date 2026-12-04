@@ -30,6 +30,10 @@
     <ItemGroup>
         <None Include="Golden\**" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
+    <!-- The hand-copied probe fragment folder, pinned to the generator output by ProbeFixtureTests -->
+    <ItemGroup>
+        <Content Include="..\tests\fixtures\cedar\probe-empty-applies-to\*.json" Link="Fixtures\probe-empty-applies-to\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
     <!-- The example source, so the CI fixture cannot drift from the golden files -->
     <ItemGroup>
         <Content Include="..\examples\Oproto.Cedar.Examples\Billing.cs" Link="Examples\Billing.cs" CopyToOutputDirectory="PreserveNewest" />

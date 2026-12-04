@@ -40,6 +40,7 @@ internal sealed class MergeArguments
     public int? MaxPolicyBytes { get; private set; }
 
     public int? MaxTemplates { get; private set; }
+    public int? MaxPolicyNameLength { get; private set; }
 
     public bool CedarValidate { get; private set; }
 
@@ -145,7 +146,7 @@ internal sealed class MergeArguments
         "-i" or "--input" or "-c" or "--config" or "--exclude" or "--profile" or "--output-dir"
             or "--schema-out" or "--policies-out" or "--report-out" or "--put-schema-out"
             or "--max-schema-bytes" or "--max-namespaces" or "--max-policy-bytes" or "--max-templates"
-            or "--cedar-path" => true,
+            or "--max-policy-name-length" or "--cedar-path" => true,
         _ => false,
     };
 
@@ -193,6 +194,9 @@ internal sealed class MergeArguments
                 break;
             case "--max-templates":
                 MaxTemplates = ParseCount(name, value);
+                break;
+            case "--max-policy-name-length":
+                MaxPolicyNameLength = ParseCount(name, value);
                 break;
             case "--cedar-path":
                 CedarPath = value;

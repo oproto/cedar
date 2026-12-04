@@ -48,6 +48,8 @@ public static class MergeCodes
     /// <summary>There are more policy templates than the limit (target profile).</summary>
     public const string TooManyTemplates = "CEDARM034";
 
+    /// <summary>A policy name has a character that the target does not accept, or is longer than the limit (target profile).</summary>
+    public const string InvalidPolicyName = "CEDARM035";
     /// <summary>The Cedar CLI rejected the merged schema or policies.</summary>
     public const string CedarValidation = "CEDARM040";
 

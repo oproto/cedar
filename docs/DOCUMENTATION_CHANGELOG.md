@@ -47,7 +47,26 @@ Each entry follows this structure:
 
 <!-- Add new entries below this line, with most recent at the top -->
 
+## [2026-12-04]
+
+### Corrected Behavior: Verified Permissions accepts empty `appliesTo` arrays
+
+**Affected pages:** `docs/merge/verify-with-verified-permissions.md`, `docs/policies/README.md`
+
+- An action without a principal type or without a resource type is written with an empty array on that side. A manual run confirmed that `put-schema` of Amazon Verified Permissions accepts it, under `STRICT` validation. The pages said before that this had not been verified.
+
 ## [2026-12-03]
+### Corrected Behavior: policy names are checked by the merge tool
+**Affected pages:** `docs/policies/README.md`, `docs/merge/profiles.md`, `docs/merge/diagnostics.md`, `docs/merge/cli.md`, `docs/merge/library.md`, `docs/merge/verify-with-verified-permissions.md`
+- The policies page said that neither the generator nor the merge tool checks a policy name against the Verified Permissions pattern. The merge tool now does, in the `verified-permissions` profile: a merged policy (static or template) whose name has a character outside `a-z A-Z 0-9 - / _`, or is longer than 145 characters, is `CEDARM035`. The generator still does not check the name.
+- The length limit is 145 because the API reference allows 150 characters and the name is sent as `name/<name>`, and it is not known whether the service counts the prefix. It is configurable (`ProfileLimits.MaxPolicyNameLength`, `--max-policy-name-length`, `limits.maxPolicyNameLength`).
+- The pattern and the length come from the API reference. They have not been tried against the service, and it is not verified that the same rules apply to the names of policy templates.
+### Newly documented: probe for empty `appliesTo` arrays
+**Affected pages:** `docs/merge/verify-with-verified-permissions.md`
+- A fragment folder with two actions that have an empty `principalTypes` or `resourceTypes` array is merged with the example, and the page lists the steps to put it to the real service and what to record. A failure at `put-schema` is the finding. The probe has not been run.
+### Newly documented: merging a single project
+**Affected pages:** `docs/merge/README.md`
+- A project without stubs can be merged alone and gives the put-schema file. A project with stubs fails with `CEDARM022` until the projects that define the referenced types are merged with it. The merged policy manifest is not deployable as it is: no deploy tool exists, and each policy is created with `create-policy` or `create-policy-template` under the name `name/<policy name>`.
 ### Corrected Behavior: which projects are packaged
 **Affected pages:** `README.md`, `docs/getting-started/README.md`, `docs/ROADMAP.md`, `.kiro/steering/structure.md`, `.kiro/steering/tech.md`, `.kiro/steering/product.md`
 - Three packages ship: `Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool`. The pages listed `Oproto.Cedar.Merge.Cdk` as packaged and called it "AWS CDK construct for running the merge in AWS". It is a placeholder with no implementation and is not packed or published, like `Oproto.Cedar.Merge.Lambda`.

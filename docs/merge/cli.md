@@ -28,6 +28,7 @@ cedar-merge --version
 | `--max-namespaces` | n | Profile limit, default 100. |
 | `--max-policy-bytes` | n | Profile limit, default 10000. |
 | `--max-templates` | n | Profile limit, default 40. |
+| `--max-policy-name-length` | n | Profile limit, default 145. |
 | `--cedar-validate` | none | Run `cedar validate` on the merged result. |
 | `--cedar-path` | file | The Cedar CLI binary. Default: `cedar` on `PATH`. |
 | `-h`, `--help` | none | Show the help. |
@@ -62,7 +63,8 @@ A strict JSON file. An unknown key, a wrong type, a duplicate key, invalid JSON 
     "maxSchemaBytes": 100000,
     "maxNamespaces": 100,
     "maxPolicyBytes": 10000,
-    "maxTemplates": 40
+    "maxTemplates": 40,
+    "maxPolicyNameLength": 145
   },
   "cedar": { "validate": true }
 }
@@ -75,7 +77,7 @@ A strict JSON file. An unknown key, a wrong type, a duplicate key, invalid JSON 
 | `exclude` | array of strings | `--exclude` |
 | `output.directory` | string | `--output-dir` |
 | `output.schema`, `output.policies`, `output.report`, `output.putSchema` | string | `--schema-out`, `--policies-out`, `--report-out`, `--put-schema-out` |
-| `limits.maxSchemaBytes`, `limits.maxNamespaces`, `limits.maxPolicyBytes`, `limits.maxTemplates` | whole number >= 0 | `--max-schema-bytes`, `--max-namespaces`, `--max-policy-bytes`, `--max-templates` |
+| `limits.maxSchemaBytes`, `limits.maxNamespaces`, `limits.maxPolicyBytes`, `limits.maxTemplates`, `limits.maxPolicyNameLength` | whole number >= 0 | `--max-schema-bytes`, `--max-namespaces`, `--max-policy-bytes`, `--max-templates`, `--max-policy-name-length` |
 | `cedar.validate` | boolean | `--cedar-validate` |
 | `cedar.path` | string | `--cedar-path` |
 ## Exit codes

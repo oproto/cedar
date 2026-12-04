@@ -284,6 +284,50 @@ public class MergeCommandTests
     }
 
     [Fact]
+    public void APolicyNameWithAnInvalidCharacterExitsOneAndWritesOnlyTheReport()
+    {
+        using var temp = new TempFolder();
+        temp.WriteSource("f", "Billing", policies: Fragments.Policies("Billing", "Billing", Fragments.Policy("bad name.v1")));
+        var outDir = temp.Combine("out");
+        var result = Tool.Run("merge", "-i", temp.Combine("f"), "--output-dir", outDir, "--put-schema-out", temp.Combine("out/put.json"));
+        result.ExitCode.Should().Be(1);
+        result.Output.Should().BeEmpty();
+        result.Error.Should().Contain("error CEDARM035: ").And.Contain("'bad name.v1'").And.Contain("[sources: Billing]").And.Contain("[path: /policies/bad name.v1]");
+        AssertOnlyReport(temp, outDir, "CEDARM035");
+        using var report = Tool.ReadReport(Path.Combine(outDir, "merge-report.json"));
+        var entry = report.RootElement.GetProperty("diagnostics").EnumerateArray().Single(d => d.GetProperty("code").GetString() == "CEDARM035");
+        entry.GetProperty("severity").GetString().Should().Be("error");
+        entry.GetProperty("path").GetString().Should().Be("/policies/bad name.v1");
+        entry.GetProperty("sources").EnumerateArray().Select(x => x.GetString()).Should().Equal("Billing");
+        entry.GetProperty("message").GetString().Should().Contain("(U+0020)").And.Contain("(U+002E)");
+    }
+    [Fact]
+    public void MaxPolicyNameLengthOptionChangesTheLimit()
+    {
+        using var temp = new TempFolder();
+        temp.WriteSource("f", "Billing", policies: Fragments.Policies("Billing", "Billing", Fragments.Policy(new string('a', 146))));
+        var tooLong = Tool.Run("merge", "-i", temp.Combine("f"), "--report-out", temp.Combine("r1.json"));
+        tooLong.ExitCode.Should().Be(1);
+        tooLong.Error.Should().Contain("CEDARM035").And.Contain("146 characters").And.Contain("limit of 145");
+        var raised = Tool.Run("merge", "-i", temp.Combine("f"), "--output-dir", temp.Combine("out"), "--max-policy-name-length", "146");
+        raised.ExitCode.Should().Be(0, raised.Error);
+        var lowered = Tool.Run("merge", "-i", temp.Combine("f"), "--report-out", temp.Combine("r2.json"), "--max-policy-name-length=10");
+        lowered.ExitCode.Should().Be(1);
+        lowered.Error.Should().Contain("limit of 10");
+    }
+    [Fact]
+    public void MaxPolicyNameLengthConfigKeyAppliesAndTheCommandLineOverridesIt()
+    {
+        using var temp = new TempFolder();
+        temp.WriteSource("frags", "Billing", policies: Fragments.Policies("Billing", "Billing", Fragments.Policy("abcdef")));
+        temp.Write("cfg/merge.json", "{\"inputs\":[\"../frags\"],\"output\":{\"report\":\"r.json\"},\"limits\":{\"maxPolicyNameLength\":5}}");
+        var fromConfig = Tool.Run("merge", "-c", temp.Combine("cfg/merge.json"));
+        fromConfig.ExitCode.Should().Be(1);
+        fromConfig.Error.Should().Contain("CEDARM035").And.Contain("limit of 5");
+        var overridden = Tool.Run("merge", "-c", temp.Combine("cfg/merge.json"), "--max-policy-name-length", "6");
+        overridden.ExitCode.Should().Be(0, overridden.Error);
+    }
+    [Fact]
     public void AProfileLimitExitsOne()
     {
         using var temp = TwoSources(out var fragments);
@@ -354,6 +398,8 @@ public class MergeCommandTests
     [InlineData("--bogus")]
     [InlineData("--input")]
     [InlineData("--max-templates", "many")]
+    [InlineData("--max-policy-name-length", "long")]
+    [InlineData("--max-policy-name-length", "-1")]
     [InlineData("--cedar-validate=yes")]
     [InlineData("positional")]
     [InlineData("--profile", "nope")]
@@ -387,6 +433,8 @@ public class MergeCommandTests
     [InlineData("{\"inputz\":[]}", "inputz")]
     [InlineData("{\"output\":{\"dir\":\"x\"}}", "output.dir")]
     [InlineData("{\"limits\":{\"maxTemplates\":-1}}", "limits.maxTemplates")]
+    [InlineData("{\"limits\":{\"maxPolicyNameLength\":-1}}", "limits.maxPolicyNameLength")]
+    [InlineData("{\"limits\":{\"maxPolicyNameLength\":\"long\"}}", "limits.maxPolicyNameLength")]
     [InlineData("{\"sources\":[{\"name\":\"a\"}]}", "'name' and 'path'")]
     [InlineData("{\"cedar\":{\"validate\":\"yes\"}}", "cedar.validate")]
     [InlineData("{\"inputs\":\"x\"}", "inputs")]

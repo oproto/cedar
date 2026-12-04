@@ -17,4 +17,9 @@ public sealed record ProfileLimits
 
     /// <summary>The largest number of policy templates.</summary>
     public int MaxTemplates { get; init; } = 40;
+    /// <summary>
+    /// The longest policy name in characters. The service allows 150 characters and the name is sent as
+    /// <c>name/&lt;name&gt;</c>, so the default is 150 minus the 5 characters of the prefix.
+    /// </summary>
+    public int MaxPolicyNameLength { get; init; } = 145;
 }

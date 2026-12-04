@@ -1,8 +1,9 @@
+using System.Text;
 namespace Oproto.Cedar.Merge;
 
 /// <summary>
-/// The rules of Amazon Verified Permissions: no empty namespace, and the size and count limits of
-/// <see cref="ProfileLimits"/>. A template whose principal or resource is unconstrained is not checked, because that
+/// The rules of Amazon Verified Permissions: no empty namespace, the size and count limits of
+/// <see cref="ProfileLimits"/>, and the policy name pattern <c>[a-zA-Z0-9-/_]*</c> with a length limit. A template whose principal or resource is unconstrained is not checked, because that
 /// needs a Cedar parser. The Cedar CLI and Verified Permissions check it.
 /// </summary>
 public sealed class VerifiedPermissionsProfile : ITargetProfile
@@ -78,6 +79,15 @@ public sealed class VerifiedPermissionsProfile : ITargetProfile
 
         foreach (var policy in input.Policies)
         {
+            var nameProblem = DescribeNameProblem(policy.Name);
+            if (nameProblem != null)
+            {
+                diagnostics.Add(Error(
+                    MergeCodes.InvalidPolicyName,
+                    $"The name of {policy.Kind} policy '{policy.Name}' is not accepted by Verified Permissions: {nameProblem}.",
+                    policy.Sources,
+                    "/policies/" + Escape(policy.Name)));
+            }
             if (policy.StatementByteCount > _limits.MaxPolicyBytes)
             {
                 diagnostics.Add(Error(
@@ -106,6 +116,33 @@ public sealed class VerifiedPermissionsProfile : ITargetProfile
         return diagnostics;
     }
 
+    private string? DescribeNameProblem(string name)
+    {
+        var problems = new List<string>();
+        if (name.Length > _limits.MaxPolicyNameLength)
+        {
+            problems.Add($"it has {name.Length} characters, above the limit of {_limits.MaxPolicyNameLength}");
+        }
+        var offending = new List<string>();
+        foreach (var rune in name.EnumerateRunes())
+        {
+            if (!IsAllowed(rune))
+            {
+                var text = $"'{rune}' (U+{rune.Value:X4})";
+                if (!offending.Contains(text))
+                {
+                    offending.Add(text);
+                }
+            }
+        }
+        if (offending.Count > 0)
+        {
+            problems.Add($"it has the characters {string.Join(", ", offending)}, and only a-z, A-Z, 0-9, '-', '/' and '_' are allowed");
+        }
+        return problems.Count == 0 ? null : string.Join("; ", problems);
+    }
+    private static bool IsAllowed(Rune rune) =>
+        rune.Value is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '/' or '_';
     private static string Escape(string segment) => segment.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
 
     private static MergeDiagnostic Error(string code, string message, IReadOnlyList<string> sources, string? path) =>
