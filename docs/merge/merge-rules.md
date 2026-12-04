@@ -14,7 +14,7 @@ The merge runs in stages. A stage that reports an error stops the later stages, 
 | 3 | Resolve references | `CEDARM022` |
 | 4 | Check stubs | `CEDARM020`, `CEDARM021` |
 | 5 | Merge the policies | `CEDARM005`, `CEDARM011` |
-| 6 | Check the target profile | `CEDARM030` to `CEDARM034` |
+| 6 | Check the target profile | `CEDARM030` to `CEDARM035` |
 Discovery runs before stage 1 and can add `CEDARM002` and `CEDARM003`. See [Inputs and Source Names](inputs.md). The profile check runs only when stages 1 to 5 found no error. The optional Cedar CLI check (`CEDARM040`) runs after a successful merge.
 Sources are processed in ordinal order of their name. The first source in that order owns an item, so the diagnostics and the output do not depend on the order in which the files were found.
 ## Combining schemas

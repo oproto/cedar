@@ -116,4 +116,19 @@ echo "== Negative 3: a schema without the actions must not validate the generate
 jq '.Billing.actions = {}' "$merged" > "$out/merged-without-actions.cedarschema.json"
 expect_failure "schema without the actions" 3 "readInvoice" \
     cedar validate --schema "$out/merged-without-actions.cedarschema.json" --schema-format json --policies "$policies"
+echo "== Probe: the example, the identity fixture and the probe for empty appliesTo arrays merge and validate"
+# The probe has actions with an empty principalTypes or resourceTypes array. The merge must keep them and the Cedar CLI must accept them.
+# Whether Verified Permissions accepts them is not known: see docs/merge/verify-with-verified-permissions.md.
+mkdir -p "$out/fragments-with-probe"
+cp -R "$out/fragments/." "$out/fragments-with-probe/"
+cp -R "$fixtures/probe-empty-applies-to" "$out/fragments-with-probe/probe"
+merge_tool merge --input "$out/fragments-with-probe" --output-dir "$out/with-probe" \
+    --put-schema-out "$out/with-probe/put-schema.json" --cedar-validate --cedar-path "$(command -v cedar)"
+probe_schema="$out/with-probe/merged.cedarschema.json"
+jq -e 'keys == ["Billing", "Identity", "Probe"]' "$probe_schema" >/dev/null
+jq -e '.Probe.actions.probeNoPrincipalNoResource.appliesTo == {"principalTypes": [], "resourceTypes": []}' "$probe_schema" >/dev/null
+jq -e '.Probe.actions.probeNoResource.appliesTo == {"principalTypes": ["Probe::Subject"], "resourceTypes": []}' "$probe_schema" >/dev/null
+jq -e '[.policies[].name] | length == 5' "$out/with-probe/merged.cedarpolicies.json" >/dev/null
+jq -e '.cedarJson | fromjson | .Probe.actions | keys == ["probeNoPrincipalNoResource", "probeNoResource"]' "$out/with-probe/put-schema.json" >/dev/null
+echo "ok (probe): the merge with the probe succeeded and the Cedar CLI validated the merged result"
 echo "All Cedar validation checks passed."

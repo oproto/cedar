@@ -33,6 +33,17 @@ The tool writes `merged/merged.cedarschema.json`, `merged/merged.cedarpolicies.j
 Merge succeeded: sources 2, namespaces 2, entity types 4, common types 3, actions 3, policies 5, warnings 0.
 ```
 Exit code `0` means success, `1` means the merge found errors (only the report is written), and `2` means a usage or I/O error (nothing is written).
+## A single project
+A project does not need a second project to be merged. The merge also runs on one source, and it then does the same work as for several: it writes the schema in a stable form, writes the put-schema wrapper file (`--put-schema-out`) and checks the profile limits, including the policy names.
+```bash
+dotnet Oproto.Cedar.Merge.Tool.dll merge --input Identity/bin/cedar --output-dir merged --put-schema-out merged/put-schema.json
+```
+```text
+Merge succeeded: sources 1, namespaces 1, entity types 3, common types 0, actions 0, policies 0, warnings 0.
+```
+- A self-contained project, one without stubs (`[CedarExternal]`) and without a `MemberOf` that names another project, merges alone. `merged.cedarschema.json` and `put-schema.json` are then the input of `aws verifiedpermissions put-schema`.
+- A project that has stubs fails with `CEDARM022` until the projects that define the referenced types are merged with it. The report names each reference that does not resolve. The example project of this repository, merged without the `Identity` fixture, fails this way for `Identity::User` and `Identity::Tenant`.
+- The merged policy manifest is not directly deployable. No deploy tool exists. Each policy is created with `aws verifiedpermissions create-policy` (a static policy) or `create-policy-template` (a template), with the name `name/<policy name>` and the statement from the manifest. [Verify with Verified Permissions](verify-with-verified-permissions.md) has a script that does this in a temporary policy store.
 ## Output
 | File | Content |
 |------|---------|
@@ -52,6 +63,6 @@ Every output file is UTF-8 without a byte order mark, with LF line breaks and on
 - [Profiles and Limits](profiles.md): the Verified Permissions limits and how to change them
 - [Command-Line Reference](cli.md): every option, the config file, outputs and exit codes
 - [CI Recipe](ci-recipe.md): a pipeline that merges the fragments and calls `put-schema`
-- [Verify with Verified Permissions](verify-with-verified-permissions.md): a manual script that checks the merged output against the real service
+- [Verify with Verified Permissions](verify-with-verified-permissions.md): a manual script that checks the merged output against the real service, and a probe for empty `appliesTo` arrays
 - [Library](library.md): `CedarMerger`, `FragmentFolder`, `MergeResult` and a custom `ITargetProfile`
 - [Diagnostics](diagnostics.md): `CEDARM001` to `CEDARM101`

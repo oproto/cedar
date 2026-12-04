@@ -44,6 +44,7 @@ internal sealed class MergeConfig
     public int? MaxPolicyBytes { get; private set; }
 
     public int? MaxTemplates { get; private set; }
+    public int? MaxPolicyNameLength { get; private set; }
 
     public bool CedarValidate { get; private set; }
 
@@ -220,6 +221,9 @@ internal sealed class MergeConfig
                         break;
                     case "maxTemplates":
                         _config.MaxTemplates = number;
+                        break;
+                    case "maxPolicyNameLength":
+                        _config.MaxPolicyNameLength = number;
                         break;
                     default:
                         throw Unknown("limits", member.Name);

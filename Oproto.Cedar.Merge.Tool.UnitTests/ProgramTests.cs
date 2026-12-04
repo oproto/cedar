@@ -39,7 +39,7 @@ public class ProgramTests
         {
             "--input", "--config", "--exclude", "--profile", "--output-dir", "--schema-out", "--policies-out",
             "--report-out", "--put-schema-out", "--max-schema-bytes", "--max-namespaces", "--max-policy-bytes",
-            "--max-templates", "--cedar-validate", "--cedar-path", "--help", "--version",
+            "--max-templates", "--max-policy-name-length", "maxPolicyNameLength", "--cedar-validate", "--cedar-path", "--help", "--version",
             "Exit codes", "\"inputs\"", "\"sources\"", "\"limits\"", "\"cedar\"", "docs/merge/cli.md",
         })
         {

@@ -18,6 +18,7 @@ public class VerifiedPermissionsProfileTests
         ProfileLimits.Default.MaxNamespaces.Should().Be(100);
         ProfileLimits.Default.MaxPolicyBytes.Should().Be(10000);
         ProfileLimits.Default.MaxTemplates.Should().Be(40);
+        ProfileLimits.Default.MaxPolicyNameLength.Should().Be(145);
     }
 
     [Fact]

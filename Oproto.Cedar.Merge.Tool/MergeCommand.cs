@@ -219,6 +219,7 @@ internal static class MergeCommand
                 MaxNamespaces = args.MaxNamespaces ?? config?.MaxNamespaces ?? ProfileLimits.Default.MaxNamespaces,
                 MaxPolicyBytes = args.MaxPolicyBytes ?? config?.MaxPolicyBytes ?? ProfileLimits.Default.MaxPolicyBytes,
                 MaxTemplates = args.MaxTemplates ?? config?.MaxTemplates ?? ProfileLimits.Default.MaxTemplates,
+                MaxPolicyNameLength = args.MaxPolicyNameLength ?? config?.MaxPolicyNameLength ?? ProfileLimits.Default.MaxPolicyNameLength,
             };
             var profileName = args.Profile ?? config?.Profile ?? VerifiedPermissionsProfile.ProfileName;
             settings.Profile = TargetProfiles.Find(profileName, limits)

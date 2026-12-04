@@ -2,7 +2,7 @@
 title: "Merge Diagnostics"
 category: "merge"
 order: 37
-keywords: ["diagnostics", "CEDARM001", "CEDARM002", "CEDARM003", "CEDARM004", "CEDARM005", "CEDARM010", "CEDARM011", "CEDARM020", "CEDARM021", "CEDARM022", "CEDARM030", "CEDARM031", "CEDARM032", "CEDARM033", "CEDARM034", "CEDARM040", "CEDARM101", "errors"]
+keywords: ["diagnostics", "CEDARM001", "CEDARM002", "CEDARM003", "CEDARM004", "CEDARM005", "CEDARM010", "CEDARM011", "CEDARM020", "CEDARM021", "CEDARM022", "CEDARM030", "CEDARM031", "CEDARM032", "CEDARM033", "CEDARM034", "CEDARM035", "CEDARM040", "CEDARM101", "errors"]
 ---
 [Documentation](../README.md) > [Merge Tool](README.md) > Diagnostics
 # Merge Diagnostics
@@ -25,6 +25,7 @@ Every diagnostic has a severity, a message, the names of the sources involved an
 | [CEDARM032](#cedarm032) | error | Too many namespaces |
 | [CEDARM033](#cedarm033) | error | Policy statement is too large |
 | [CEDARM034](#cedarm034) | error | Too many policy templates |
+| [CEDARM035](#cedarm035) | error | Policy name is not accepted |
 | [CEDARM040](#cedarm040) | error | `cedar validate` failed |
 | [CEDARM101](#cedarm101) | warning | File was written for another assembly |
 ## CEDARM001
@@ -72,6 +73,9 @@ Fix: split the policy, or raise the limit.
 ## CEDARM034
 **Too many policy templates.** The merged manifest has more policies of kind `template` than `--max-templates` (default 40). The sources are the sources of the templates and the path is `/policies`.
 Fix: reduce the number of templates, or raise the limit.
+## CEDARM035
+**Policy name is not accepted.** A policy of the merged manifest, static or template, has a name with a character outside `a-z A-Z 0-9 - / _`, or a name longer than `--max-policy-name-length` characters (default 145). Verified Permissions takes the name as `name/<name>` and, according to its API reference, accepts `[a-zA-Z0-9-/_]*` with at most 150 characters. One diagnostic is reported per policy, with the characters that are not allowed (each once, with its code point) and the length when it is above the limit. The sources are the sources of the policy and the path is `/policies/<name>`. A policy that several sources declare identically is checked once.
+Fix: rename the policy with `[CedarPolicy(Name = "...")]` or rename the member. Names that use `/` for grouping, for example `billing/read-invoices`, are allowed. Raise the limit only when you know the service accepts longer names. See [Profiles and Limits](profiles.md#policy-names).
 ## CEDARM040
 **`cedar validate` failed.** The Cedar CLI, started with `--cedar-validate`, exited with a non-zero code. The message holds the exit code and the trimmed output of the CLI. It has no source and no path. The temporary folder is shown as `<temp>`.
 Fix: read the message. Typical causes are a policy that does not fit the schema and a type that the Cedar CLI rejects. Reproduce it by running `cedar validate` on the merged files.

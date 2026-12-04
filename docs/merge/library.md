@@ -112,7 +112,7 @@ ITargetProfile? byName = TargetProfiles.Find("verified-permissions", limits);   
 Console.WriteLine(string.Join(", ", TargetProfiles.Names));
 Console.WriteLine(options.Profile.Name + " " + (byName is not null));
 ```
-`ProfileLimits.Default` has `MaxSchemaBytes` 100000, `MaxNamespaces` 100, `MaxPolicyBytes` 10000 and `MaxTemplates` 40. See [Profiles and Limits](profiles.md).
+`ProfileLimits.Default` has `MaxSchemaBytes` 100000, `MaxNamespaces` 100, `MaxPolicyBytes` 10000, `MaxTemplates` 40 and `MaxPolicyNameLength` 145. See [Profiles and Limits](profiles.md).
 ## A custom target profile
 A profile implements `ITargetProfile`. It runs after the merge rules passed and receives the facts of the merged result as a `ProfileInput`: the namespaces with their sources, the compact schema size, the merged policies with kind, size in UTF-8 bytes and sources, and the `namespace` members of the externals files and manifests. No merge code changes when a profile is added.
 ```csharp

@@ -1,0 +1,32 @@
+{
+  "Probe": {
+    "entityTypes": {
+      "Subject": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "Name": {
+              "type": "String"
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "probeNoPrincipalNoResource": {
+        "appliesTo": {
+          "principalTypes": [],
+          "resourceTypes": []
+        }
+      },
+      "probeNoResource": {
+        "appliesTo": {
+          "principalTypes": [
+            "Probe::Subject"
+          ],
+          "resourceTypes": []
+        }
+      }
+    }
+  }
+}
