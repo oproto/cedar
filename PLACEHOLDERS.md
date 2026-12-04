@@ -4,7 +4,8 @@ Values in this repository that are placeholders or copied from another project a
 
 | Placeholder | File(s) | Replace with |
 |-------------|---------|--------------|
-| Docs domain `https://TODO-cedar-docs-domain.example` | `README.md`, `PACKAGE_README.md`, `docs/**`, `.kiro/steering/documentation.md`, `Directory.Build.props` (`PackageProjectUrl`) | The real documentation site URL |
+| Docs domain `https://TODO-cedar-docs-domain.example` | `README.md`, `PACKAGE_README.md`, `docs/**`, `.kiro/steering/documentation.md` | The real documentation site URL |
+| `PackageProjectUrl` in `Directory.Build.props` (set to `https://github.com/oproto/cedar`, the project link on nuget.org) | `Directory.Build.props` | The documentation site URL, once there is a domain |
 | Package icon (solid-colour 128x128 PNG) | `docs/assets/icon.png` | The real icon |
 | LICENSE copyright year (2025) | `LICENSE` | The correct year |
 | Copyright string `Copyright © Oproto` (copied from FDDB) | `Directory.Build.props` | The intended copyright holder text |
@@ -21,7 +22,7 @@ Values in this repository that are placeholders or copied from another project a
 | Docs domain placeholder excluded from link checks | `tools/docs-validate/README.md`, `tools/docs-validate/lychee.toml` | Remove the exclusion once the real domain exists |
 
 ## Open points
-- The docs domain is not decided yet. The placeholder `https://TODO-cedar-docs-domain.example` stays until it is. The name "Cedar" is generic, and the maintainer has not chosen a domain.
+- The docs domain is not decided yet. The placeholder `https://TODO-cedar-docs-domain.example` stays in the documentation until it is. The package project URL does not use it: it points to the repository. The name "Cedar" is generic, and the maintainer has not chosen a domain.
 - The package icon is deferred. `docs/assets/icon.png` is a solid-colour stand-in, and a real icon is not needed for an alpha.
 
 - NuGet badges are not in the README because nothing is published. Add them after the first publish.

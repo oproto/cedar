@@ -27,7 +27,8 @@
     <!-- Common package metadata -->
     <Authors>Oproto</Authors>
     <Copyright>Copyright © Oproto</Copyright>
-    <PackageProjectUrl>https://TODO-cedar-docs-domain.example/</PackageProjectUrl>
+    <!-- The repository, until there is a documentation site. Change it when a domain exists. -->
+    <PackageProjectUrl>https://github.com/oproto/cedar</PackageProjectUrl>
     <RepositoryUrl>https://github.com/oproto/cedar</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
