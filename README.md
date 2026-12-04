@@ -4,6 +4,9 @@
 [![Tests](https://github.com/oproto/cedar/actions/workflows/test.yml/badge.svg)](https://github.com/oproto/cedar/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Sponsor](https://img.shields.io/badge/Sponsor-❤-ea4aaa)](https://github.com/sponsors/dguisinger)
+[![NuGet](https://img.shields.io/nuget/vpre/Oproto.Cedar.svg?label=Cedar)](https://www.nuget.org/packages/Oproto.Cedar/)
+[![NuGet](https://img.shields.io/nuget/vpre/Oproto.Cedar.Merge.svg?label=Merge)](https://www.nuget.org/packages/Oproto.Cedar.Merge/)
+[![NuGet](https://img.shields.io/nuget/vpre/Oproto.Cedar.Merge.Tool.svg?label=Merge.Tool)](https://www.nuget.org/packages/Oproto.Cedar.Merge.Tool/)
 
 **Define your Cedar schema and policies in C#, next to the code that depends on them.** Oproto.Cedar is a source generator and merge tool that turns annotated .NET types into the [Cedar](https://www.cedarpolicy.com/) schema and policies that Amazon Verified Permissions needs, at build time.
 
