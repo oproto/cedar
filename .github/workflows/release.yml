@@ -145,7 +145,7 @@ jobs:
           VERSION="${{ needs.validate-tag.outputs.version }}"
           echo "Packing version: $VERSION"
           
-          # Pack all packable projects
+          # Pack the projects that ship. Oproto.Cedar.Merge.Cdk and Oproto.Cedar.Merge.Lambda are placeholders and are not packed.
           # Don't use --no-build to ensure version is applied correctly
           # ProjectReferences will automatically become PackageReferences with matching versions
           dotnet pack Oproto.Cedar/Oproto.Cedar.csproj \
@@ -157,10 +157,6 @@ jobs:
             --output ./packages \
             -p:Version=$VERSION
           dotnet pack Oproto.Cedar.Merge.Tool/Oproto.Cedar.Merge.Tool.csproj \
-            --configuration Release \
-            --output ./packages \
-            -p:Version=$VERSION
-          dotnet pack Oproto.Cedar.Merge.Cdk/Oproto.Cedar.Merge.Cdk.csproj \
             --configuration Release \
             --output ./packages \
             -p:Version=$VERSION

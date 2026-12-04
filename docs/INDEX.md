@@ -137,6 +137,8 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 ## V
 **Validating the output**
 - [Cedar Schema](schema/README.md#validating-the-output)
+**Verified Permissions, manual check of the output**
+- [Verify with Verified Permissions](merge/verify-with-verified-permissions.md)
 **Verified Permissions**
 - [Repository README](../README.md)
 - [Roadmap](ROADMAP.md)

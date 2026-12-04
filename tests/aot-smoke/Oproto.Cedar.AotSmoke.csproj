@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <IsPackable>false</IsPackable>
+        <AssemblyName>Oproto.Cedar.AotSmoke</AssemblyName>
+        <RootNamespace>Oproto.Cedar.AotSmoke</RootNamespace>
+        <!-- Publish as a native binary. A trim or AOT warning in this project or in a referenced library fails the publish. -->
+        <PublishAot>true</PublishAot>
+        <IsAotCompatible>true</IsAotCompatible>
+        <IsTrimmable>true</IsTrimmable>
+        <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+        <EnableAotAnalyzer>true</EnableAotAnalyzer>
+        <!-- Report each trim or AOT warning of a library on its own line, not as one summary warning per assembly. -->
+        <TrimmerSingleWarn>false</TrimmerSingleWarn>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+        <!--
+            The SDK pins the ILCompiler package, and an older SDK patch can pin a version with an advisory (NU1903).
+            That package is a build tool of this smoke test, not a dependency of the libraries, and it is not shipped.
+            This project has no other package, so the advisory does not fail the restore. Other warnings still do.
+        -->
+        <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1903</WarningsNotAsErrors>
+        <!-- The Oproto.Cedar libraries use no reflection. Keep the invariant globalization data out of the binary. -->
+        <InvariantGlobalization>true</InvariantGlobalization>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\..\Oproto.Cedar\Oproto.Cedar.csproj" />
+        <ProjectReference Include="..\..\Oproto.Cedar.Merge\Oproto.Cedar.Merge.csproj" />
+        <ProjectReference Include="..\..\Oproto.Cedar.SourceGenerator\Oproto.Cedar.SourceGenerator.csproj"
+                          OutputItemType="Analyzer"
+                          ReferenceOutputAssembly="false" />
+    </ItemGroup>
+</Project>

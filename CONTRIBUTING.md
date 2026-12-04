@@ -59,7 +59,7 @@ dotnet build --configuration Release
 dotnet build Oproto.Cedar/Oproto.Cedar.csproj
 ```
 
-The four packable projects use `GeneratePackageOnBuild`, so CI builds with `/maxcpucount:1`. `dotnet pack` needs a Release build first:
+The three packable projects (`Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool`) use `GeneratePackageOnBuild`, so CI builds with `/maxcpucount:1`. `dotnet pack` needs a Release build first:
 
 ```bash
 dotnet build -c Release /maxcpucount:1
@@ -243,6 +243,8 @@ The libraries are AOT and trimmer compatible because AWS Lambda is a target. Whe
 - Use source generators instead of runtime code generation
 - Keep `IsAotCompatible` and `EnableTrimAnalyzer` warnings at zero
 - Mark types with `[DynamicallyAccessedMembers]` if needed
+
+CI publishes `tests/aot-smoke` with `PublishAot` on `ubuntu-latest` (job `AOT Smoke Test`). The project uses `Oproto.Cedar` with its generated fragment and `Oproto.Cedar.Merge`, and a trim or AOT warning in either library fails the publish. Run it locally with `bash tests/aot-smoke/run.sh`. It needs the native toolchain of your platform (Xcode command line tools on macOS, `clang` and `zlib1g-dev` on Ubuntu). `Oproto.Cedar.Merge.Tool` is a regular .NET tool and is not covered.
 
 ## Testing Guidelines
 

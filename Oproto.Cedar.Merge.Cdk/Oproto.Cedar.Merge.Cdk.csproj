@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-        <IsPackable>true</IsPackable>
+        <!-- Placeholder project. It is not packed or published until the construct is designed. -->
+        <IsPackable>false</IsPackable>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <!-- JSII libraries are not trimmable or AOT compatible -->
         <IsAotCompatible>false</IsAotCompatible>
@@ -10,17 +10,6 @@
     </PropertyGroup>
     <ItemGroup>
         <InternalsVisibleTo Include="Oproto.Cedar.Merge.Cdk.UnitTests" />
-    </ItemGroup>
-    <PropertyGroup>
-        <!-- Package metadata -->
-        <PackageId>Oproto.Cedar.Merge.Cdk</PackageId>
-        <Title>Oproto.Cedar.Merge.Cdk</Title>
-        <Description>AWS CDK construct for running the Cedar fragment merge in AWS. Pre-release placeholder.</Description>
-        <PackageTags>cedar;verified-permissions;amazon-verified-permissions;aws;cdk;authorization</PackageTags>
-        <PackageReadmeFile>PACKAGE_README.md</PackageReadmeFile>
-    </PropertyGroup>
-    <ItemGroup>
-        <None Include="..\PACKAGE_README.md" Pack="true" PackagePath="\" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Amazon.CDK.Lib" />

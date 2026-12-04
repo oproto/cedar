@@ -100,7 +100,7 @@ dotnet restore
 dotnet build
 ```
 
-To produce the NuGet packages locally, build in Release first, because the packable projects use `GeneratePackageOnBuild`:
+To produce the NuGet packages locally, build in Release first, because the packable projects use `GeneratePackageOnBuild`. This produces `Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool`. The projects `Oproto.Cedar.Merge.Cdk` and `Oproto.Cedar.Merge.Lambda` are placeholders and are not packed:
 
 ```bash
 dotnet build -c Release /maxcpucount:1

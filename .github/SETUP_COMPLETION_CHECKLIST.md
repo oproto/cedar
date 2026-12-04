@@ -29,13 +29,14 @@ Nothing below is configured. See [MANUAL_SETUP_REQUIRED.md](./MANUAL_SETUP_REQUI
 ### ⏳ GitHub
 - [ ] Actions and Dependabot enabled
 - [ ] `ci-failure` and `dependencies` labels created
+- [ ] Private vulnerability reporting enabled
 - [ ] `production` environment created
 - [ ] `NUGET_USER` repository variable set
 - [ ] Decision made on whether a `develop` branch exists
 
 ### ⏳ NuGet.org
-- [ ] `Oproto.Cedar` package ID prefix reserved
-- [ ] Trusted Publishing policy created for `Oproto.Cedar`, `Oproto.Cedar.Merge`, `Oproto.Cedar.Merge.Tool` and `Oproto.Cedar.Merge.Cdk` (repository `oproto/cedar`, workflow `release.yml`, environment `production`)
+- [ ] Optional: package ID prefix reserved (by email to account@nuget.org, not needed to publish)
+- [ ] Trusted Publishing policy created for `Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool` (repository `oproto/cedar`, workflow `release.yml`, environment `production`)
 
 ### ⏳ Branch Protection Rules
 

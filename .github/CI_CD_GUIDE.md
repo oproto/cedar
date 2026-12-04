@@ -17,7 +17,7 @@ The pipeline builds and tests the solution on Linux, Windows and macOS, validate
 | Release | `workflows/release.yml` | Packs, creates the GitHub release, publishes to NuGet.org |
 | Failure Notification | `workflows/failure-notification.yml` | Opens and closes `ci-failure` issues |
 
-All workflows use .NET 10 (`10.0.x`). Builds use `/maxcpucount:1`, because the packable projects pack on build and parallel builds race on the package output.
+All workflows use .NET 10 (`10.0.x`). Builds use `/maxcpucount:1`, because the packable projects pack on build and parallel builds race on the package output. The release workflow packs `Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool`. `Oproto.Cedar.Merge.Cdk` and `Oproto.Cedar.Merge.Lambda` are placeholders that are not packed or published.
 
 ### Trigger Events
 
@@ -39,6 +39,15 @@ The `cedar-validation` job in `test.yml` builds the Cedar CLI and validates the 
 The identity schema is hand-written because it belongs to the owner of the `Identity` types. The actions and the policies are generated.
 
 To bump the CLI, change `CEDAR_CLI_VERSION`, run the command above locally with the same version, and update the pin listed in [PLACEHOLDERS.md](../PLACEHOLDERS.md) if it changes.
+
+## AOT Smoke Test
+
+The `aot-smoke` job in `test.yml` publishes `tests/aot-smoke` with `PublishAot=true` on `ubuntu-latest` and runs the native binary.
+
+1. `apt-get install clang zlib1g-dev` installs the native toolchain that the publish links with.
+2. `bash tests/aot-smoke/run.sh` publishes for the platform of the runner, runs the binary and checks for the line `AOT smoke test PASS` and exit code 0.
+
+The project is outside `Oproto.Cedar.sln`, so the normal build needs no native toolchain. It references `Oproto.Cedar` and `Oproto.Cedar.Merge` as projects, and a trim or AOT warning in them fails the publish. The check covers the platform where it ran, Linux in CI. It does not cover `Oproto.Cedar.Merge.Tool`. The check is not listed as a required status check.
 
 ## Test Result Reporting
 

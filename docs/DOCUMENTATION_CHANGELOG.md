@@ -48,6 +48,17 @@ Each entry follows this structure:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-12-03]
+### Corrected Behavior: which projects are packaged
+**Affected pages:** `README.md`, `docs/getting-started/README.md`, `docs/ROADMAP.md`, `.kiro/steering/structure.md`, `.kiro/steering/tech.md`, `.kiro/steering/product.md`
+- Three packages ship: `Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool`. The pages listed `Oproto.Cedar.Merge.Cdk` as packaged and called it "AWS CDK construct for running the merge in AWS". It is a placeholder with no implementation and is not packed or published, like `Oproto.Cedar.Merge.Lambda`.
+- The roadmap names a Lambda wrapper for the merge tool and a CDK construct as wanted soon. Neither has a design.
+### Newly documented: manual check against Amazon Verified Permissions
+**Affected pages:** `docs/merge/verify-with-verified-permissions.md`, `docs/merge/README.md`, `docs/INDEX.md`
+- A maintainer-run script creates a temporary policy store, puts the schema and creates every policy and template of the merged output, then deletes the store. The page lists the assumptions that only the real service can confirm (empty `appliesTo` arrays, the put-schema wrapper, how the schema size limit is counted, templates, and acceptance of the generated Cedar text) and what to record.
+
+### Newly documented: what the AOT claim covers
+**Affected pages:** `README.md`, `docs/merge/library.md`, `CONTRIBUTING.md`, `.kiro/steering/tech.md`, `.kiro/steering/product.md`, `.github/WORKFLOWS.md`, `.github/CI_CD_GUIDE.md`
+- `Oproto.Cedar` (with its generator output) and `Oproto.Cedar.Merge` are published with `PublishAot` and run by a smoke test in CI (`tests/aot-smoke`, on Linux). The pages say which platform was verified. `Oproto.Cedar.Merge.Tool` is a regular .NET tool and is not claimed to be AOT compatible.
 ### Corrected Behavior: layout of the externals file and the policy manifest
 **Affected pages:** `docs/schema/external-references.md`, `docs/policies/README.md`, `docs/merge/inputs.md`, `.kiro/steering/cedar.md`, `docs/design/README.md`
 - Both files now start with `"formatVersion": 1` and `"assembly": "<compilation assembly name>"`, then `namespace` and the list (`externalTypes` or `policies`). The pages showed `{"namespace", ...}` only. The schema file has neither member. There is no package version in any file.

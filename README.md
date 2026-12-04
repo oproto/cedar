@@ -135,14 +135,14 @@ The tool resolves `Identity::User` against the repository that defines it, check
 - 🎯 **Typed policies**: write a policy as a C# expression, checked against your schema types, or as raw Cedar text.
 - ♻️ **Shared context**: base classes, including ones from a shared library, flatten into action contexts.
 - 🧪 **Validated output**: CI runs the generated schema and policies through the real Cedar CLI.
-- ⚡ **AOT compatible**: no reflection at build or run time, for AWS Lambda and Native AOT.
+- ⚡ **AOT compatible**: no reflection at build or run time, for AWS Lambda and Native AOT. CI publishes a sample that uses `Oproto.Cedar` and `Oproto.Cedar.Merge` with `PublishAot` and runs it (Linux). The `cedar-merge` command is a regular .NET tool and is not covered.
 - 🛡️ **Verified Permissions profile**: size and count limits are checked when you merge.
 
 ## Status
 
 **Pre-release, design in progress. Nothing is published to NuGet yet.**
 
-The schema side, actions, policies and the merge tool work and are tested. The schema and policies are validated with the Cedar CLI in CI. Amazon Verified Permissions itself has not been used to check the output yet. See [Design Decisions](docs/design/README.md) for what is decided and what is proposed, and the [roadmap](docs/ROADMAP.md) for deferred work.
+The schema side, actions, policies and the merge tool work and are tested. The schema and policies are validated with the Cedar CLI in CI. The merged output of the example project was accepted by Amazon Verified Permissions in one manual run (schema, four policies and a template), but that is not part of CI. See [Design Decisions](docs/design/README.md) for what is decided and what is proposed, and the [roadmap](docs/ROADMAP.md) for deferred work.
 
 ## Related Projects
 
@@ -151,7 +151,7 @@ The schema side, actions, policies and the merge tool work and are tested. The s
 
 ## Projects
 
-`Oproto.Cedar.Merge.Cdk` and `Oproto.Cedar.Merge.Lambda` are marked "Placeholder." and have no design yet.
+`Oproto.Cedar.Merge.Cdk` and `Oproto.Cedar.Merge.Lambda` are placeholders. They have no design and no implementation, they stay in the solution with their test projects, and they are not packed or published. See the [roadmap](docs/ROADMAP.md).
 
 | Project | Packaged | Description |
 |---------|----------|-------------|
@@ -160,8 +160,8 @@ The schema side, actions, policies and the merge tool work and are tested. The s
 | `Oproto.Cedar.Build` | Inside `Oproto.Cedar` | MSBuild task that writes `<AssemblyName>.cedarschema.json`, `<AssemblyName>.cedarexternals.json` and, when the project has policies, `<AssemblyName>.cedarpolicies.json` to `bin/cedar` after every build. |
 | `Oproto.Cedar.Merge` | Yes | Library that merges the fragments of several projects into one schema and one policy manifest, resolves references between them and checks a target profile (Verified Permissions limits). See [Merge Tool](docs/merge/README.md). |
 | `Oproto.Cedar.Merge.Tool` | Yes | The `cedar-merge` command-line tool around the merge library: folder or config input, report, put-schema file, optional `cedar validate`. |
-| `Oproto.Cedar.Merge.Cdk` | Yes | AWS CDK construct for running the merge in AWS. Placeholder. |
-| `Oproto.Cedar.Merge.Lambda` | No | Lambda function project for running the merge. Placeholder. |
+| `Oproto.Cedar.Merge.Cdk` | No | Placeholder for an AWS CDK construct that runs the merge in AWS. Not implemented and not published. |
+| `Oproto.Cedar.Merge.Lambda` | No | Placeholder for a Lambda function that runs the merge. Not implemented and not published. |
 
 ## Getting Started
 
