@@ -155,7 +155,7 @@ In addition to the repository `CHANGELOG.md`, a separate **Documentation Changel
 
 ## Documentation Validation
 
-`tools/docs-validate` compiles the C# snippets in `docs/**`, `README.md` and `.kiro/steering/*.md` against the real library and source generator, checks the documentation for banned (removed) API patterns, and checks internal links. See [tools/docs-validate/README.md](../../tools/docs-validate/README.md) for the full reference.
+`tools/docs-validate` compiles the C# snippets in `docs/**`, `README.md`, `PACKAGE_README.md` and `.kiro/steering/*.md` against the real library and source generator, checks the documentation for banned (removed) API patterns, and checks internal links. See [tools/docs-validate/README.md](../../tools/docs-validate/README.md) for the full reference.
 
 ```bash
 dotnet run --project tools/docs-validate -c Release -- all
@@ -163,7 +163,7 @@ dotnet run --project tools/docs-validate -c Release -- all
 
 The run takes about 40 seconds. It MUST pass before a change is merged when the change touches:
 
-- `docs/**`, `README.md` or `.kiro/steering/**`
+- `docs/**`, `README.md`, `PACKAGE_README.md` or `.kiro/steering/**`
 - the public API, or generator output, that the documentation shows
 
 ### Fence Flags

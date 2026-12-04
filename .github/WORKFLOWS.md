@@ -61,7 +61,7 @@ See [MANUAL_SETUP_REQUIRED.md](./MANUAL_SETUP_REQUIRED.md) and [BRANCH_PROTECTIO
 - Targets `main`, `develop`, `release/**` or `hotfix/**`
 
 ### Docs Validation Workflow
-- Pull requests to `main`, `develop`, `release/**` or `hotfix/**` that change `docs/**`, `README.md`, `.kiro/steering/**`, `tools/docs-validate/**`, `tools/docs-validate.Tests/**`, this workflow, `Directory.Build.props`, `Directory.Packages.props` or any `Oproto.Cedar*` library project folder (not the `*.UnitTests` projects)
+- Pull requests to `main`, `develop`, `release/**` or `hotfix/**` that change `docs/**`, `README.md`, `PACKAGE_README.md`, `.kiro/steering/**`, `tools/docs-validate/**`, `tools/docs-validate.Tests/**`, this workflow, `Directory.Build.props`, `Directory.Packages.props` or any `Oproto.Cedar*` library project folder (not the `*.UnitTests` projects)
 - Manual dispatch
 - Not called by the PR validation workflow
 

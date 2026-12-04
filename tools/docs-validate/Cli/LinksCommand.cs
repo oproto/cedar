@@ -8,7 +8,7 @@ namespace DocsValidate.Cli;
 public sealed class LinksRequest
 {
     public required string Root { get; init; }
-    /// <summary>Null checks docs/, README.md and .kiro/steering/.</summary>
+    /// <summary>Null checks docs/, README.md, PACKAGE_README.md and .kiro/steering/.</summary>
     public IReadOnlyList<string>? Paths { get; init; }
     /// <summary>Check external URLs too (no --offline). Informational: never ratcheted, never written to the allowlist.</summary>
     public bool External { get; init; }

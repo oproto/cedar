@@ -17,7 +17,7 @@ The rules live in `.kiro/steering/*.md`. Read the relevant file before changing 
 
 ## Rules that matter most
 
-1. Run `dotnet run --project tools/docs-validate -c Release -- all` when you change `docs/**`, `README.md`, `.kiro/steering/**`, or the public API or generator output that the docs show.
+1. Run `dotnet run --project tools/docs-validate -c Release -- all` when you change `docs/**`, `README.md`, `PACKAGE_README.md`, `.kiro/steering/**`, or the public API or generator output that the docs show.
 2. Never hand-edit or grow `tools/docs-validate/allowlist/*.json`. Regenerate them with the tool (see [tools/docs-validate/README.md](tools/docs-validate/README.md)), and do not add keys.
 3. Do not work around a library bug in a documentation snippet. File a GitHub issue, leave the snippet on the allowlist and mention the issue number in the PR.
 4. Update `CHANGELOG.md` for code changes. Add a concept-level entry to `docs/DOCUMENTATION_CHANGELOG.md` when a documented method, type or behavior is removed, renamed or corrected (see `documentation.md`).
