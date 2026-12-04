@@ -6,7 +6,7 @@ The tool is a standalone .NET console app (`tools/docs-validate`) with an xunit 
 
 ## What it checks
 
-Scan set for every check: `docs/**/*.md`, `README.md` and `.kiro/steering/*.md`. `.kiro/specs` and `examples/` are not scanned. `--paths` replaces the default set.
+Scan set for every check: `docs/**/*.md`, `README.md`, `PACKAGE_README.md` and `.kiro/steering/*.md`. `.kiro/specs` and `examples/` are not scanned. `--paths` replaces the default set.
 
 | Command | Checks | Ratchet file |
 |---|---|---|

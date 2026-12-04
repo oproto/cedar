@@ -193,7 +193,7 @@ To skip changelog validation (for trivial changes), add the `skip-changelog` lab
 
 ### Documentation validation
 
-If your change touches `docs/**`, `README.md`, `.kiro/steering/**`, or the public API or generator output that the documentation shows, run this before opening the PR (about 40 seconds):
+If your change touches `docs/**`, `README.md`, `PACKAGE_README.md`, `.kiro/steering/**`, or the public API or generator output that the documentation shows, run this before opening the PR (about 40 seconds):
 
 ```bash
 dotnet run --project tools/docs-validate -c Release -- all

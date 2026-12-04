@@ -11,6 +11,7 @@ on:
     paths:
       - 'docs/**'
       - 'README.md'
+      - 'PACKAGE_README.md'
       - '.kiro/steering/**'
       - 'tools/docs-validate/**'
       - 'tools/docs-validate.Tests/**'

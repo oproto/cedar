@@ -19,7 +19,7 @@ public static class App
 
         Options for snippets:
           --list                    Only list the extracted fenced blocks by language
-          --paths <p> [<p> ...]     Scan these files or directories instead of docs/**, README.md and .kiro/steering/*.md
+          --paths <p> [<p> ...]     Scan these files or directories instead of docs/**, README.md, PACKAGE_README.md and .kiro/steering/*.md
           --fixture-dir <dir>       Fixture directory (default: Fixtures next to the tool)
           --results <file>          Results JSON (default: tools/docs-validate/out/snippets-results.json)
           --allowlist <file>        Allowlist (default: tools/docs-validate/allowlist/snippets.json)

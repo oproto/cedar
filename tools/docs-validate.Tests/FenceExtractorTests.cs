@@ -165,4 +165,30 @@ public class FenceExtractorTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void DefaultFiles_IncludesTheRepositoryAndPackageReadmeFiles()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "docs-validate-default-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "docs"));
+        Directory.CreateDirectory(Path.Combine(root, ".kiro", "steering"));
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "README.md"), "# r\n");
+            File.WriteAllText(Path.Combine(root, "PACKAGE_README.md"), "# p\n");
+            File.WriteAllText(Path.Combine(root, "docs", "a.md"), "# a\n");
+            File.WriteAllText(Path.Combine(root, ".kiro", "steering", "s.md"), "# s\n");
+            File.WriteAllText(Path.Combine(root, "CHANGELOG.md"), "# c\n");
+            var names = FenceExtractor.DefaultFiles(root).Select(f => Path.GetFileName(f)).ToList();
+            Assert.Contains("PACKAGE_README.md", names);
+            Assert.Contains("README.md", names);
+            Assert.Contains("a.md", names);
+            Assert.Contains("s.md", names);
+            Assert.DoesNotContain("CHANGELOG.md", names);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
 }
