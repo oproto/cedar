@@ -20,13 +20,29 @@ internal sealed class SampleProject : IDisposable
         Directory = Path.Combine(Path.GetTempPath(), "cedar-sample-" + Guid.NewGuid().ToString("N"));
         System.IO.Directory.CreateDirectory(Directory);
         var packageDirectory = PackageDirectory;
+        // A sample for net8.0 needs the targeting pack of the newest .NET 8 patch that the SDK knows. An SDK 10 does not ship it,
+        // and the .NET 8 runtime that CI installs is not always that patch, so NuGet downloads it. nuget.org is then a source for
+        // the packs of the framework only. Oproto.Cedar comes from the local directory in every case.
+        var needsTargetingPack = targetFramework?.Contains("net8.0", StringComparison.Ordinal) == true;
         File.WriteAllText(Path.Combine(Directory, "NuGet.config"), $"""
             <?xml version="1.0" encoding="utf-8"?>
             <configuration>
               <packageSources>
                 <clear />
                 <add key="local" value="{packageDirectory}" />
+                {(needsTargetingPack ? "<add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" />" : string.Empty)}
               </packageSources>
+              {(needsTargetingPack ? """
+              <packageSourceMapping>
+                <packageSource key="local">
+                  <package pattern="Oproto.Cedar" />
+                </packageSource>
+                <packageSource key="nuget.org">
+                  <package pattern="Microsoft.NETCore.App.*" />
+                  <package pattern="Microsoft.AspNetCore.App.*" />
+                </packageSource>
+              </packageSourceMapping>
+              """ : string.Empty)}
             </configuration>
             """);
         File.WriteAllText(Path.Combine(Directory, "Sample.csproj"), $"""
@@ -59,8 +75,8 @@ internal sealed class SampleProject : IDisposable
         ?? throw new InvalidOperationException($"No Oproto.Cedar.*.nupkg in '{PackageDirectory}'. Build the Oproto.Cedar project first.");
     private static string PackageVersion { get; } =
         Path.GetFileNameWithoutExtension(PackagePath).Substring("Oproto.Cedar.".Length);
-    /// <summary>The compiled assembly of a project that was built with the default configuration, <c>bin/Debug/net10.0</c>.</summary>
-    public string BuiltAssemblyPath(string assemblyName) => Path.Combine(Directory, "bin", "Debug", "net10.0", assemblyName + ".dll");
+    /// <summary>The compiled assembly of a project that was built with the default configuration, <c>bin/Debug/net10.0</c> unless another framework is given.</summary>
+    public string BuiltAssemblyPath(string assemblyName, string framework = "net10.0") => Path.Combine(Directory, "bin", "Debug", framework, assemblyName + ".dll");
 
     public string BinCedar => Path.Combine(Directory, "bin", "cedar");
     public void WriteFile(string name, string text) => File.WriteAllText(Path.Combine(Directory, name), text);

@@ -101,7 +101,9 @@ Oproto.Cedar exports and merges. It does not deploy anything to Verified Permiss
 
 ## Requirements
 
-- .NET 10
+- .NET 8 or .NET 10. The libraries and the `cedar-merge` tool target `net8.0` and `net10.0`.
+- `net8.0` is transitional. It is there for services that still run on .NET 8, and it will be removed when .NET 8 is no longer supported in AWS Lambda. Plan the move to .NET 10.
+- The source generator works with the C# 12 of the .NET 8 SDK.
 
 ## Links
 

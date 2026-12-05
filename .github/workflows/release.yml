@@ -113,10 +113,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
       
-      - name: Setup .NET 10.0
+      - name: Setup .NET 8.0 and 10.0
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: |
+            8.0.x
+            10.0.x
       
       - name: Restore dependencies
         run: dotnet restore
@@ -225,6 +227,30 @@ jobs:
           done
           
           echo "✅ All packages validated successfully"
+      - name: Validate target frameworks of the packages
+        run: |
+          # net8.0 is a transitional target (until .NET 8 is no longer supported in AWS Lambda). Both libraries ship lib/net8.0
+          # and lib/net10.0, and the tool ships a folder for each of them.
+          FAILED=0
+          for package in ./packages/Oproto.Cedar.*.nupkg; do
+            NAME=$(basename "$package")
+            case "$NAME" in
+              Oproto.Cedar.Merge.Tool.*) PREFIX="tools" ;;
+              Oproto.Cedar.Merge.*|Oproto.Cedar.[0-9]*) PREFIX="lib" ;;
+              *) continue ;;
+            esac
+            ENTRIES=$(unzip -Z1 "$package")
+            for TFM in net8.0 net10.0; do
+              if ! grep -q "^$PREFIX/$TFM/" <<< "$ENTRIES"; then
+                echo "❌ $NAME has no $PREFIX/$TFM/"
+                FAILED=1
+              fi
+            done
+          done
+          if [ $FAILED -ne 0 ]; then
+            exit 1
+          fi
+          echo "✅ Every package has net8.0 and net10.0"
       
       - name: Generate package manifest
         run: |

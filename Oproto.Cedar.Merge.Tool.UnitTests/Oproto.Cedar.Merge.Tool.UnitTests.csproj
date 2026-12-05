@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
+        <!-- Runs on every framework of the tool it tests. Directory.Build.props sets TargetFramework, so clear it. -->
+        <TargetFramework />
+        <TargetFrameworks>$(LibraryTargetFrameworks)</TargetFrameworks>
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
         <!-- Test code does not run in AOT mode -->

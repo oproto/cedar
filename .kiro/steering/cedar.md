@@ -1,6 +1,8 @@
 # Oproto.Cedar API Reference
-# Updated 2026-12-03
+# Updated 2026-12-04
 Compact reference for the Cedar schema, action and policy API of Oproto.Cedar. `TimeOnly`, `Dictionary`, merge targets other than Verified Permissions, the check for an unconstrained policy template and fetching fragments are not implemented, so do not generate code for them.
+
+`Oproto.Cedar` and `Oproto.Cedar.Merge` target `net8.0` and `net10.0`. `net8.0` is transitional and is removed when .NET 8 is no longer supported in AWS Lambda. The generator output compiles with C# 12, the language version of the .NET 8 SDK.
 
 All types are in the namespace `Oproto.Cedar`. The generator ships inside the `Oproto.Cedar` package and runs at build time. It emits `Oproto.Cedar.Generated.CedarFragment` and, for actions, `Oproto.Cedar.Generated.CedarActionNames`.
 

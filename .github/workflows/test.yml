@@ -10,7 +10,10 @@ on:
 
 
 env:
-  DOTNET_VERSION: '10.0.x'
+  # .NET 8 runs the net8.0 tests (transitional target), .NET 10 builds and runs the rest.
+  DOTNET_VERSION: |
+    8.0.x
+    10.0.x
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
 
@@ -68,8 +71,10 @@ jobs:
             name=$(basename "$proj" .csproj)
             echo "::group::$name"
             # Keep going after a failing project so one run reports every failure.
+            # A test project that targets net8.0 and net10.0 runs once per framework. LogFilePrefix adds the framework to the
+            # file name, so the second run does not overwrite the trx file of the first.
             dotnet test "$proj" --configuration Release --no-build \
-              --logger "trx;LogFileName=$name.trx" --results-directory ./TestResults/Unit || failed=1
+              --logger "trx;LogFilePrefix=$name" --results-directory ./TestResults/Unit || failed=1
             echo "::endgroup::"
           done
           exit $failed
@@ -152,6 +157,9 @@ jobs:
           sudo apt-get install -y clang zlib1g-dev
       - name: Publish and run the native AOT smoke test
         run: bash tests/aot-smoke/run.sh
+      # net8.0 is the transitional target of the libraries. This publishes the smoke test for it with the same checks.
+      - name: Publish and run the native AOT smoke test for net8.0
+        run: bash tests/aot-smoke/run.sh net8.0
   test-summary:
     name: Test Summary
     runs-on: ubuntu-latest

@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
+        <!-- net8.0 is transitional, see LibraryTargetFrameworks in Directory.Build.props. Directory.Build.props sets TargetFramework, so clear it. -->
+        <TargetFramework />
+        <TargetFrameworks>$(LibraryTargetFrameworks)</TargetFrameworks>
         <OutputType>Exe</OutputType>
         <PackAsTool>true</PackAsTool>
         <ToolCommandName>cedar-merge</ToolCommandName>

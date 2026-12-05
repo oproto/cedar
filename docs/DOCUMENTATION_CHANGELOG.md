@@ -46,8 +46,15 @@ Each entry follows this structure:
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
-
 ## [2026-12-04]
+
+### Corrected Behavior: supported .NET versions (`net8.0` is transitional)
+
+**Affected pages:** `PACKAGE_README.md`, `README.md`, `docs/getting-started/README.md`, `CONTRIBUTING.md`, `.kiro/steering/cedar.md`, `.kiro/steering/tech.md`, `.kiro/steering/structure.md`, `docs/design/README.md`
+
+- The requirement was ".NET 10". It is ".NET 8 or .NET 10": `Oproto.Cedar`, `Oproto.Cedar.Merge` and the `cedar-merge` tool target `net8.0` and `net10.0`.
+- `net8.0` is transitional. It is removed when .NET 8 is no longer supported in AWS Lambda, which is a breaking change for consumers on .NET 8.
+- The source generator works with C# 12, the language version of the .NET 8 SDK. A duplicate member name in a fragment is reported as `Duplicate member name '<name>'` (`CEDARM001`) on both frameworks.
 
 ### Corrected Behavior: Verified Permissions accepts empty `appliesTo` arrays
 

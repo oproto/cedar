@@ -180,7 +180,19 @@ public class BuildTaskIntegrationTests
         entries.Should().Contain("build/Oproto.Cedar.Build.dll");
         entries.Should().Contain("analyzers/dotnet/cs/Oproto.Cedar.SourceGenerator.dll");
         entries.Should().Contain("lib/net10.0/Oproto.Cedar.dll");
+        entries.Should().Contain("lib/net8.0/Oproto.Cedar.dll");
         entries.Should().NotContain(e => e.EndsWith("System.Reflection.Metadata.dll"));
+        // The targets file, the task and the generator are in the package once, not once per target framework.
+        entries.Count(e => e == "build/Oproto.Cedar.targets").Should().Be(1);
+        entries.Count(e => e == "build/Oproto.Cedar.Build.dll").Should().Be(1);
+        entries.Count(e => e == "analyzers/dotnet/cs/Oproto.Cedar.SourceGenerator.dll").Should().Be(1);
+        entries.Where(e => e.StartsWith("lib/", StringComparison.Ordinal)).Select(e => e.Split('/')[1]).Distinct().Should().BeEquivalentTo("net8.0", "net10.0");
+        // One empty dependency group per target framework: the package has no dependency.
+        var nuspec = archive.Entries.Single(e => e.FullName == "Oproto.Cedar.nuspec");
+        using var reader = new StreamReader(nuspec.Open());
+        var text = reader.ReadToEnd();
+        text.Should().Contain("<group targetFramework=\"net8.0\" />").And.Contain("<group targetFramework=\"net10.0\" />");
+        text.Should().NotContain("<dependency ");
     }
     [Fact]
     public void J_AProjectWithPoliciesWritesTheManifestAndTheOtherFilesToo()
@@ -273,6 +285,102 @@ public class BuildTaskIntegrationTests
             File.Exists(Path.Combine(project.BinCedar, "net10.0", PoliciesFile)).Should().BeTrue();
             File.Exists(Path.Combine(project.BinCedar, PoliciesFile)).Should().BeFalse();
         }
+    }
+
+    // The declarations of the documentation (cedar.md): enum, record, stub, base class, action context, and typed policies that read
+    // a set, an array (System.Linq), an enum and a context. It must build with the C# 12 of the .NET 8 SDK.
+    private const string FullFeatureSource = """
+        using System.Collections.Generic;
+        using System.Linq;
+        using Oproto.Cedar;
+        [assembly: CedarNamespace("Billing")]
+        [CedarExternal("Identity::User")]
+        public sealed class UserRef
+        {
+            [CedarAttribute] public HashSet<string> Roles { get; set; } = new();
+            [CedarAttribute] public string[] Teams { get; set; } = [];
+        }
+        [CedarExternal("Identity::Group")]
+        public sealed class GroupRef { }
+        [CedarEnum(CedarEnumRepresentation.String)]
+        public enum InvoiceStatus { Draft, Sent, Paid }
+        public abstract class Audited
+        {
+            [CedarAttribute] public string RequestId { get; set; } = "";
+        }
+        [CedarEntity]
+        public class Invoice : Audited
+        {
+            [CedarAttribute] public InvoiceStatus Status { get; set; }
+            [CedarAttribute] public string? Notes { get; set; }
+            [CedarAttribute] public decimal Total { get; set; }
+        }
+        [CedarRecord]
+        public class RequestContext : Audited
+        {
+            [CedarAttribute] public bool MfaPresent { get; set; }
+        }
+        [CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
+        public static class InvoiceActions
+        {
+            [CedarAction] public const string Read = "readInvoice";
+            [CedarAction(Context = typeof(RequestContext))] public const string Approve = "approveInvoice";
+        }
+        public static class InvoicePolicies
+        {
+            [CedarPolicy] public const string Raw = "permit (principal, action == Billing::Action::\"readInvoice\", resource);";
+            [CedarPolicy]
+            public static Policy ApproversNeedMfa() => Policy.Permit(
+                    principal: p => p.Is<UserRef>(),
+                    action: a => a.Equals(InvoiceActions.Approve),
+                    resource: r => r.Is<Invoice>())
+                .When<RequestContext>((p, r, c) => p.Roles.Contains("approver") && p.Teams.Contains("finance") && c.MfaPresent)
+                .Unless((p, r) => r.Status == InvoiceStatus.Paid || (Policy.Has(r.Notes) && r.Notes == "hold"));
+        }
+        """;
+    [Fact]
+    public void R_ANet8ConsumerOnCSharp12BuildsWithTheGeneratorAndWritesTheThreeFiles()
+    {
+        // net8.0 with the language version of the .NET 8 SDK. The policy source has an entity, an action (which makes the
+        // generator emit CedarActionNames) and a raw and a typed policy, so every generated file is compiled under C# 12.
+        using var project = CreateProject(PolicySource, "<TargetFramework>net8.0</TargetFramework><LangVersion>12.0</LangVersion>");
+        var result = project.Build();
+        result.ExitCode.Should().Be(0, Describe(result));
+        result.Output.Should().Contain("0 Warning(s)").And.Contain("0 Error(s)");
+        File.Exists(project.BuiltAssemblyPath("Sample", "net8.0")).Should().BeTrue();
+        project.ReadFile(Path.Combine("bin", "cedar", SchemaFile)).Should().Contain("\"Widget\"");
+        project.ReadFile(Path.Combine("bin", "cedar", ExternalsFile)).Should().Be(ExpectedExternals + "\n");
+        project.ReadFile(Path.Combine("bin", "cedar", PoliciesFile)).Should().Be(ExpectedPolicies + "\n");
+    }
+
+    [Fact]
+    public void S_AProjectThatTargetsNet8AndNet10GetsOneFolderPerFramework()
+    {
+        using var project = CreateProject(PolicySource, "<TargetFrameworks>net8.0;net10.0</TargetFrameworks><LangVersion>12.0</LangVersion>");
+        var result = project.Build();
+        result.ExitCode.Should().Be(0, Describe(result));
+        foreach (var framework in new[] { "net8.0", "net10.0" })
+        {
+            File.Exists(Path.Combine(project.BinCedar, framework, SchemaFile)).Should().BeTrue(framework);
+            File.Exists(Path.Combine(project.BinCedar, framework, ExternalsFile)).Should().BeTrue(framework);
+            File.Exists(Path.Combine(project.BinCedar, framework, PoliciesFile)).Should().BeTrue(framework);
+        }
+        project.ReadFile(Path.Combine("bin", "cedar", "net8.0", SchemaFile)).Should()
+            .Be(project.ReadFile(Path.Combine("bin", "cedar", "net10.0", SchemaFile)));
+        File.Exists(Path.Combine(project.BinCedar, SchemaFile)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void T_ANet8ConsumerOnCSharp12BuildsTheDeclarationsOfTheDocumentation()
+    {
+        using var project = CreateProject(FullFeatureSource, "<TargetFramework>net8.0</TargetFramework><LangVersion>12.0</LangVersion>");
+        var result = project.Build();
+        result.ExitCode.Should().Be(0, Describe(result));
+        result.Output.Should().Contain("0 Warning(s)").And.Contain("0 Error(s)");
+        project.ReadFile(Path.Combine("bin", "cedar", SchemaFile)).Should().Contain("approveInvoice").And.Contain("MfaPresent");
+        var policies = project.ReadFile(Path.Combine("bin", "cedar", PoliciesFile));
+        policies.Should().Contain("ApproversNeedMfa").And.Contain("approver").And.Contain("finance");
+        File.Exists(Path.Combine(project.BinCedar, ExternalsFile)).Should().BeTrue();
     }
 
     // A contracts library that shares a base class with marked properties. It has no Cedar type, so it needs no namespace.

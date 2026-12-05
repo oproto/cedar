@@ -1,11 +1,12 @@
 # Technology Stack
 
 ## Framework & Runtime
-- **.NET 10 SDK**, target framework `net10.0`
-- **C# 14** (`LangVersion` 14.0) with nullable reference types enabled
+- **.NET 10 SDK**. `net10.0` is the primary target framework. `Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool` also target `net8.0`, so services that still run on .NET 8 can use them. `net8.0` is transitional: it is removed when .NET 8 is no longer supported in AWS Lambda.
+- The list is `LibraryTargetFrameworks` (`net8.0;net10.0`) in `Directory.Build.props`. A multi-targeted project clears `TargetFramework` and sets `TargetFrameworks` to that list. Every other project keeps the single `net10.0` of `Directory.Build.props`. The unit test projects of the three packable projects use the same list, so they run on both frameworks.
+- **C# 14** (`LangVersion` 14.0) with nullable reference types enabled. The libraries must compile for `net8.0` too, so do not use an API that exists only on .NET 9 or later without a conditional compile. A consumer on the .NET 8 SDK uses C# 12, and the generator output must compile there (an integration test checks it).
 - `Oproto.Cedar.SourceGenerator` and `Oproto.Cedar.Build` target `netstandard2.0`
 - **AOT and trimmer compatible**: `IsAotCompatible`, `IsTrimmable` and `EnableTrimAnalyzer` are set in `Directory.Build.props`. AWS Lambda is a target.
-- **AOT is checked** for `Oproto.Cedar` (with its generator output) and `Oproto.Cedar.Merge` by `tests/aot-smoke`, which is published with `PublishAot` and run. `Oproto.Cedar.Merge.Tool` is a regular .NET tool and is not covered.
+- **AOT is checked** for `Oproto.Cedar` (with its generator output) and `Oproto.Cedar.Merge` by `tests/aot-smoke`, which is published with `PublishAot` and run, for `net10.0` and for `net8.0`. The AOT and trim analyzers run for both frameworks of the libraries. `Oproto.Cedar.Merge.Tool` is a regular .NET tool and is not covered.
 
 ## Build System
 - **MSBuild** with **NuGet Central Package Management** (`Directory.Packages.props`)
@@ -43,11 +44,16 @@ The `Oproto.Cedar.Build` task is bundled into the `Oproto.Cedar` package (`build
 ```bash
 dotnet test Oproto.Cedar.IntegrationTests
 ```
+The integration tests also build a consumer for `net8.0` with `LangVersion` 12. The sample for `net8.0` restores the targeting pack of the newest .NET 8 patch from nuget.org (the local package directory stays the only source for `Oproto.Cedar`), so those tests need network access.
+
+### Target frameworks and tests
+`dotnet test` runs the unit tests of the three packable projects once per framework. The .NET 8 runtime must be installed to run the `net8.0` runs (`dotnet --list-runtimes`). The other test projects (generator, build task, integration, placeholders) run on `net10.0` only.
 
 ### Native AOT smoke test
 `tests/aot-smoke` is a console project outside `Oproto.Cedar.sln`, so the normal build needs no native toolchain. It references `Oproto.Cedar` and `Oproto.Cedar.Merge`, declares entities, an action and a typed policy, merges the generated fragment with an owner fragment in memory and prints `AOT smoke test PASS`. A trim or AOT warning is an error. CI runs it on `ubuntu-latest` (job `AOT Smoke Test`, after `apt-get install clang zlib1g-dev`). It is not a required status check. It verifies the libraries under `PublishAot` on the platform where it ran.
 ```bash
-bash tests/aot-smoke/run.sh
+bash tests/aot-smoke/run.sh          # net10.0
+bash tests/aot-smoke/run.sh net8.0   # the transitional net8.0 target
 ```
 
 ### Cedar CLI validation

@@ -8,7 +8,7 @@ Nothing described here is configured on GitHub or NuGet yet. See [MANUAL_SETUP_R
 
 ### Automated Workflows
 
-- **`build.yml`** - Build validation across multiple platforms (Linux, Windows, macOS)
+- **`build.yml`** - Build validation across multiple platforms (Linux, Windows, macOS). The workflows that build or test install .NET 8 and .NET 10, because the libraries and the tool also target `net8.0` (transitional)
 - **`test.yml`** - Unit tests with code coverage artifacts, and Cedar validation with the Cedar CLI
 - **`release.yml`** - Automated package building, GitHub release creation and NuGet publishing
 - **`pr-validation.yml`** - Comprehensive PR validation including changelog checks
@@ -110,6 +110,7 @@ The `cedar-validation` job in `test.yml` runs on `ubuntu-latest`.
 The `aot-smoke` job in `test.yml` runs on `ubuntu-latest`.
 
 - **What it checks:** `tests/aot-smoke/run.sh` publishes `tests/aot-smoke` with `PublishAot=true`, runs the native binary and checks its output and exit code. The project uses `Oproto.Cedar` (with its generator output) and `Oproto.Cedar.Merge`. A trim or AOT warning in the project or in either library is an error. `Oproto.Cedar.Merge.Tool` is a regular .NET tool and is not covered.
+- **Frameworks:** it runs `run.sh` for `net10.0` and `run.sh net8.0` for the transitional `net8.0` target.
 - **Toolchain:** the job installs `clang` and `zlib1g-dev` with `apt-get`, which native AOT needs on Linux.
 - **Status check:** the check is named `AOT Smoke Test`. It is not in the required status checks of `.github/BRANCH_PROTECTION_SETUP.md` and `.github/BRANCH_PROTECTION_QUICK_REFERENCE.md`. Add it there only after it has passed on the first pull requests. Until then a failure still shows on the pull request.
 

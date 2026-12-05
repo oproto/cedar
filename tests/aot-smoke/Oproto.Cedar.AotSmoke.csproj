@@ -2,6 +2,8 @@
     <PropertyGroup>
         <OutputType>Exe</OutputType>
         <IsPackable>false</IsPackable>
+        <!-- net10.0 from Directory.Build.props. run.sh passes -p:AotTargetFramework=net8.0 for the second, transitional publish. -->
+        <TargetFramework Condition="'$(AotTargetFramework)' != ''">$(AotTargetFramework)</TargetFramework>
         <AssemblyName>Oproto.Cedar.AotSmoke</AssemblyName>
         <RootNamespace>Oproto.Cedar.AotSmoke</RootNamespace>
         <!-- Publish as a native binary. A trim or AOT warning in this project or in a referenced library fails the publish. -->

@@ -17,7 +17,7 @@ The pipeline builds and tests the solution on Linux, Windows and macOS, validate
 | Release | `workflows/release.yml` | Packs, creates the GitHub release, publishes to NuGet.org |
 | Failure Notification | `workflows/failure-notification.yml` | Opens and closes `ci-failure` issues |
 
-All workflows use .NET 10 (`10.0.x`). Builds use `/maxcpucount:1`, because the packable projects pack on build and parallel builds race on the package output. The release workflow packs `Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool`. `Oproto.Cedar.Merge.Cdk` and `Oproto.Cedar.Merge.Lambda` are placeholders that are not packed or published.
+All workflows that build or test install .NET 8 and .NET 10 (`8.0.x` and `10.0.x`), because `Oproto.Cedar`, `Oproto.Cedar.Merge` and the tool also target `net8.0` (transitional) and their tests run on both frameworks. The job that only publishes to NuGet.org uses .NET 10. Builds use `/maxcpucount:1`, because the packable projects pack on build and parallel builds race on the package output. The release workflow packs `Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool`. `Oproto.Cedar.Merge.Cdk` and `Oproto.Cedar.Merge.Lambda` are placeholders that are not packed or published.
 
 ### Trigger Events
 
@@ -46,6 +46,7 @@ The `aot-smoke` job in `test.yml` publishes `tests/aot-smoke` with `PublishAot=t
 
 1. `apt-get install clang zlib1g-dev` installs the native toolchain that the publish links with.
 2. `bash tests/aot-smoke/run.sh` publishes for the platform of the runner, runs the binary and checks for the line `AOT smoke test PASS` and exit code 0.
+3. `bash tests/aot-smoke/run.sh net8.0` does the same for the transitional `net8.0` target of the libraries.
 
 The project is outside `Oproto.Cedar.sln`, so the normal build needs no native toolchain. It references `Oproto.Cedar` and `Oproto.Cedar.Merge` as projects, and a trim or AOT warning in them fails the publish. The check covers the platform where it ran, Linux in CI. It does not cover `Oproto.Cedar.Merge.Tool`. The check is not listed as a required status check.
 
@@ -57,7 +58,7 @@ Test results are uploaded as one artifact per operating system:
 
 ```
 unit-test-results-ubuntu-latest/
-  └── <project name>.trx   (one file per unit-test project)
+  └── <project name>_<framework>_<timestamp>.trx   (one file per unit-test project and target framework)
 unit-test-results-windows-latest/
   └── <project name>.trx
 unit-test-results-macos-latest/
@@ -106,7 +107,7 @@ The script needs `cedar`, `jq` and the .NET SDK. Use the version from `CEDAR_CLI
 
 ### Prerequisites
 
-1. **.NET 10 SDK**: required for building and running tests
+1. **.NET 10 SDK** and the **.NET 8 runtime**: required for building and for running the tests of both target frameworks
 2. **Rust toolchain (`cargo`)**: only needed to run the Cedar validation locally
 
 ## Troubleshooting
