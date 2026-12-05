@@ -440,6 +440,8 @@ public class MergeCommandTests
     [InlineData("{\"inputs\":\"x\"}", "inputs")]
     [InlineData("{ not json", "not valid JSON")]
     [InlineData("{\"inputs\":[],\"inputs\":[]}", "not valid JSON")]
+    [InlineData("{\"limits\":{\"maxTemplates\":1,\"maxTemplates\":2}}", "Duplicate member name 'maxTemplates'")]
+    [InlineData("{\"sources\":[{\"name\":\"a\",\"path\":\"x\",\"path\":\"y\"}]}", "Duplicate member name 'path'")]
     public void ABadConfigExitsTwo(string config, string fragment)
     {
         using var temp = new TempFolder();

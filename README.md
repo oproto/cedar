@@ -168,7 +168,7 @@ The schema side, actions, policies and the merge tool work and are tested. The s
 
 ## Getting Started
 
-Nothing is installable yet. See [Getting Started](docs/getting-started/README.md) for a first declaration. To build from source you need the [.NET 10 SDK](https://dotnet.microsoft.com/download):
+Nothing is installable yet. See [Getting Started](docs/getting-started/README.md) for a first declaration. The libraries target .NET 10 and, for services that still run on .NET 8, `net8.0`. `net8.0` is transitional and will be removed when .NET 8 is no longer supported in AWS Lambda. To build from source you need the [.NET 10 SDK](https://dotnet.microsoft.com/download), and the .NET 8 runtime to run the `net8.0` tests:
 
 ```bash
 git clone https://github.com/oproto/cedar.git

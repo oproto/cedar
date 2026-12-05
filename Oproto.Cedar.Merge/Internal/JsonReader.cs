@@ -23,7 +23,6 @@ internal static class JsonReader
             AllowTrailingCommas = false,
             CommentHandling = JsonCommentHandling.Disallow,
             MaxDepth = MaxDepth,
-            AllowDuplicateProperties = false,
         };
 
         try
@@ -49,6 +48,12 @@ internal static class JsonReader
                 var node = JNode.Object();
                 foreach (var property in element.EnumerateObject())
                 {
+                    // JsonDocument keeps duplicate members (and rejects them only from .NET 9, with
+                    // AllowDuplicateProperties = false), so the check is made here for every target framework.
+                    if (node.Has(property.Name))
+                    {
+                        throw new FragmentFormatException($"Duplicate member name '{property.Name}'.");
+                    }
                     node.Set(property.Name, Convert(property.Value));
                 }
 

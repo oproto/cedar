@@ -38,6 +38,13 @@
     
     <!-- Common build settings -->
     <TargetFramework>net10.0</TargetFramework>
+    <!--
+        The target frameworks of the two libraries, their test projects and the tool. net8.0 is transitional: it is there
+        for services that still run on .NET 8 and is removed when .NET 8 is no longer supported in AWS Lambda.
+        A project that multi-targets sets TargetFrameworks to this list and clears TargetFramework (an empty
+        TargetFramework is what makes MSBuild run one inner build per framework).
+    -->
+    <LibraryTargetFrameworks>net8.0;net10.0</LibraryTargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>14.0</LangVersion>

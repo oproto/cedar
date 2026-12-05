@@ -91,7 +91,7 @@ The folder holds the schema, the external references and the policy manifest. `d
 
 ## Build from source
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). `Oproto.Cedar` and `Oproto.Cedar.Merge` also target `net8.0`, so a project on .NET 8 can use them. `net8.0` is transitional: it is removed when .NET 8 is no longer supported in AWS Lambda. To run the tests for `net8.0` as well, install the .NET 8 runtime (`dotnet --list-runtimes` shows what is installed).
 
 ```bash
 git clone https://github.com/oproto/cedar.git

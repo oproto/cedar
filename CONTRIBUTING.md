@@ -19,6 +19,9 @@ The project is pre-release and the design is in progress. Please open an issue t
 - **.NET 10 SDK**
   - Download from [dotnet.microsoft.com](https://dotnet.microsoft.com/download)
   - Verify installation: `dotnet --version`
+- **.NET 8 runtime** (or SDK)
+  - `Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool` also target `net8.0`, a transitional target that is removed when .NET 8 is no longer supported in AWS Lambda. Their unit tests run on both frameworks, so the .NET 8 runtime is needed to run the `net8.0` runs. Check with `dotnet --list-runtimes`.
+  - Do not use an API that exists only on .NET 9 or later in these projects without a conditional compile.
 - **Git**
   - Verify installation: `git --version`
 - **Rust and cargo** (optional)
@@ -78,7 +81,7 @@ dotnet test
 dotnet test Oproto.Cedar.UnitTests
 ```
 
-`Oproto.Cedar.IntegrationTests` packs `Oproto.Cedar` and builds small sample projects against it to test the build task (about 25 seconds). `tools/docs-validate.Tests` is not part of the solution. Run it with `dotnet test tools/docs-validate.Tests -c Release`.
+The unit tests of `Oproto.Cedar`, `Oproto.Cedar.Merge` and `Oproto.Cedar.Merge.Tool` run on `net8.0` and `net10.0` (`dotnet test` runs both, and `dotnet test Oproto.Cedar.UnitTests -f net8.0` runs one framework of one project). `Oproto.Cedar.IntegrationTests` packs `Oproto.Cedar` and builds small sample projects against it to test the build task (about 25 seconds). `tools/docs-validate.Tests` is not part of the solution. Run it with `dotnet test tools/docs-validate.Tests -c Release`.
 
 ## Development Workflow
 
@@ -244,7 +247,7 @@ The libraries are AOT and trimmer compatible because AWS Lambda is a target. Whe
 - Keep `IsAotCompatible` and `EnableTrimAnalyzer` warnings at zero
 - Mark types with `[DynamicallyAccessedMembers]` if needed
 
-CI publishes `tests/aot-smoke` with `PublishAot` on `ubuntu-latest` (job `AOT Smoke Test`). The project uses `Oproto.Cedar` with its generated fragment and `Oproto.Cedar.Merge`, and a trim or AOT warning in either library fails the publish. Run it locally with `bash tests/aot-smoke/run.sh`. It needs the native toolchain of your platform (Xcode command line tools on macOS, `clang` and `zlib1g-dev` on Ubuntu). `Oproto.Cedar.Merge.Tool` is a regular .NET tool and is not covered.
+CI publishes `tests/aot-smoke` with `PublishAot` on `ubuntu-latest` (job `AOT Smoke Test`). The project uses `Oproto.Cedar` with its generated fragment and `Oproto.Cedar.Merge`, and a trim or AOT warning in either library fails the publish. Run it locally with `bash tests/aot-smoke/run.sh`, and with `bash tests/aot-smoke/run.sh net8.0` for the transitional `net8.0` target. It needs the native toolchain of your platform (Xcode command line tools on macOS, `clang` and `zlib1g-dev` on Ubuntu). `Oproto.Cedar.Merge.Tool` is a regular .NET tool and is not covered.
 
 ## Testing Guidelines
 

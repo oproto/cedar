@@ -72,9 +72,17 @@ internal sealed class MergeConfig
             {
                 AllowTrailingCommas = false,
                 CommentHandling = JsonCommentHandling.Disallow,
-                AllowDuplicateProperties = false,
                 MaxDepth = MaxDepth,
             });
+            try
+            {
+                RejectDuplicateMembers(document.RootElement);
+            }
+            catch (JsonException)
+            {
+                document.Dispose();
+                throw;
+            }
         }
         catch (JsonException e)
         {
@@ -85,6 +93,35 @@ internal sealed class MergeConfig
         {
             var reader = new Reader(path, Path.GetDirectoryName(fullPath)!);
             return reader.Read(document.RootElement);
+        }
+    }
+
+    // JsonDocument rejects a duplicate member name only from .NET 9 (AllowDuplicateProperties), so the tool checks it
+    // itself, the same way on every target framework.
+    private static void RejectDuplicateMembers(JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (!names.Add(property.Name))
+                    {
+                        throw new JsonException($"Duplicate member name '{property.Name}'.");
+                    }
+
+                    RejectDuplicateMembers(property.Value);
+                }
+
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                {
+                    RejectDuplicateMembers(item);
+                }
+
+                break;
         }
     }
 

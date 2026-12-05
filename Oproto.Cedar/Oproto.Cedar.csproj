@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
+        <!-- net8.0 is transitional, see LibraryTargetFrameworks in Directory.Build.props. Directory.Build.props sets TargetFramework, so clear it. -->
+        <TargetFramework />
+        <TargetFrameworks>$(LibraryTargetFrameworks)</TargetFrameworks>
         <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
         <IsPackable>true</IsPackable>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -18,8 +21,13 @@
     <!-- Include README in package -->
     <ItemGroup>
         <None Include="..\PACKAGE_README.md" Pack="true" PackagePath="\" />
-        <!-- Imported automatically by NuGet for a project that references Oproto.Cedar. The path build/ is kept from the file location, so PackagePath is the package root. -->
-        <None Update="build\Oproto.Cedar.targets" Pack="true" PackagePath="\" />
+        <!--
+            Imported automatically by NuGet for a project that references Oproto.Cedar. The default None glob does not exist
+            in the outer build of a multi-targeted project, which is the build that packs, so the file is removed from the
+            glob and included explicitly. That works in the outer and in the inner builds.
+        -->
+        <None Remove="build\Oproto.Cedar.targets" />
+        <None Include="build\Oproto.Cedar.targets" Pack="true" PackagePath="build" />
     </ItemGroup>
     <!--
         Source Generator bundling using ProjectReference approach.
