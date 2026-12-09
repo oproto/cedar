@@ -116,4 +116,11 @@ public sealed class ActionScope
     /// <param name="action">An enum member that is marked with <see cref="CedarActionAttribute"/>.</param>
     /// <returns>The clause.</returns>
     public ActionClause Equals(Enum action) => new();
+
+    /// <summary>
+    /// Constrains the scope to a set of actions: <c>action in [Ns::Action::"a", Ns::Action::"b"]</c>. One policy covers all of them.
+    /// </summary>
+    /// <param name="actions">Constants and enum members that are marked with <see cref="CedarActionAttribute"/>. Both kinds may be mixed. The list needs at least one action. A repeated action counts once. <c>When&lt;TContext&gt;</c> reads the context only when every action declares the same <c>Context</c>.</param>
+    /// <returns>The clause.</returns>
+    public ActionClause In(params object[] actions) => new();
 }

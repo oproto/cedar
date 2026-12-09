@@ -22,6 +22,9 @@ internal sealed class GeneratorRun
             .FirstOrDefault(t => t.FilePath.EndsWith("CedarActionNames.g.cs", StringComparison.Ordinal))
             ?.ToString();
 
+        TypeNamesSource = result.GeneratedTrees
+            .FirstOrDefault(t => t.FilePath.EndsWith("CedarTypeNames.g.cs", StringComparison.Ordinal))
+            ?.ToString();
         // The consts are read through the symbols of the output compilation. That proves that the generated literals
         // compile and that the compiler reads back exactly the text the generator wrote.
         var fragment = outputCompilation.GetTypeByMetadataName("Oproto.Cedar.Generated.CedarFragment");
@@ -44,6 +47,8 @@ internal sealed class GeneratorRun
     /// <summary>The text of CedarActionNames.g.cs, or null when the generator did not emit it.</summary>
     public string? ActionNamesSource { get; }
 
+    /// <summary>The text of CedarTypeNames.g.cs, or null when the generator did not emit it.</summary>
+    public string? TypeNamesSource { get; }
     public string? Namespace { get; }
 
     public string? SchemaJson { get; }

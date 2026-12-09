@@ -1,0 +1,37 @@
+{
+  "formatVersion": 1,
+  "assembly": "GeneratorInput",
+  "namespace": "Billing",
+  "policies": [
+    {
+      "name": "CancelDeduped",
+      "kind": "static",
+      "statement": "permit (\n    principal is Identity::User,\n    action in [Billing::Action::\"cancelShipment\", Billing::Action::\"rerouteShipment\"],\n    resource is Billing::Invoice\n);"
+    },
+    {
+      "name": "CancelOrReroute",
+      "kind": "static",
+      "statement": "permit (\n    principal is Identity::User,\n    action in [Billing::Action::\"cancelShipment\", Billing::Action::\"rerouteShipment\"],\n    resource is Billing::Invoice\n)\nwhen { context.MfaPresent };"
+    },
+    {
+      "name": "ReadOne",
+      "kind": "static",
+      "statement": "permit (\n    principal,\n    action in [Billing::Action::\"readInvoice\"],\n    resource\n);"
+    },
+    {
+      "name": "ReadOrApprove",
+      "kind": "static",
+      "statement": "permit (\n    principal is Identity::User,\n    action in [Billing::Action::\"readInvoice\", Billing::Action::\"approveInvoice\"],\n    resource is Billing::Invoice\n);"
+    },
+    {
+      "name": "RerouteThenCancel",
+      "kind": "static",
+      "statement": "forbid (\n    principal,\n    action in [Billing::Action::\"rerouteShipment\", Billing::Action::\"cancelShipment\"],\n    resource is Billing::Invoice\n);"
+    },
+    {
+      "name": "VoidOrRead",
+      "kind": "static",
+      "statement": "permit (\n    principal is Identity::User,\n    action in [Billing::Action::\"Void\", Billing::Action::\"readInvoice\"],\n    resource is Billing::Invoice\n);"
+    }
+  ]
+}

@@ -114,6 +114,48 @@ internal static class Sources
         }
         """;
 
+    /// <summary>Two stubs, an entity and a record whose names are C# keywords, and plain ones. The type name constants must escape the keywords.</summary>
+    public const string TypeNamesProject = """
+        using Oproto.Cedar;
+        [assembly: CedarNamespace("Billing")]
+        namespace Sample
+        {
+            [CedarExternal("Identity::User")]
+            public sealed class UserRef { }
+            [CedarExternal("Identity::Group")]
+            public sealed class GroupRef { }
+            [CedarEntity]
+            public class Invoice
+            {
+                [CedarAttribute] public string Number { get; set; } = "";
+            }
+            [CedarEntity]
+            public class @event
+            {
+                [CedarAttribute] public string Name { get; set; } = "";
+            }
+            [CedarRecord]
+            public class Address
+            {
+                [CedarAttribute] public string City { get; set; } = "";
+            }
+            [CedarRecord]
+            public class @class
+            {
+                [CedarAttribute] public string Name { get; set; } = "";
+            }
+        }
+        """;
+    /// <summary>A project that declares one stub and nothing else.</summary>
+    public const string OnlyStubs = """
+        using Oproto.Cedar;
+        [assembly: CedarNamespace("Billing")]
+        namespace Sample
+        {
+            [CedarExternal("Identity::User")]
+            public sealed class UserRef { }
+        }
+        """;
     // The types that the action samples refer to.
     private const string ActionSupport = """
         using Oproto.Cedar;
@@ -186,6 +228,42 @@ internal static class Sources
     /// <summary>Both styles in one project, and a container without defaults, whose action gets empty type lists.</summary>
     public const string BothActionStyles = ActionSupport + ConstantActions + "\n" + EnumActionsDeclaration + "\n" + NoDefaultsActions + "\n    }\n";
 
+    /// <summary>
+    /// Actions with several principal and resource types: a container default listed in unsorted order, an action that replaces
+    /// the resources by a plural with a duplicate, an action that replaces both sides by the singular properties, and an
+    /// action that sets an empty array and keeps the container default.
+    /// </summary>
+    public const string MultiTypeActions = """
+        using Oproto.Cedar;
+        [assembly: CedarNamespace("Billing")]
+        namespace Sample
+        {
+            [CedarExternal("Identity::User")]
+            public sealed class UserRef
+            {
+                [CedarAttribute] public string Department { get; set; } = "";
+            }
+            [CedarExternal("Identity::Group")]
+            public sealed class GroupRef { }
+            [CedarEntity]
+            public class Invoice
+            {
+                [CedarAttribute] public string Number { get; set; } = "";
+            }
+            [CedarEntity]
+            public class Receipt { }
+            [CedarEntity]
+            public class Report { }
+            [CedarActions(Principals = new[] { typeof(UserRef), typeof(GroupRef) }, Resources = new[] { typeof(Receipt), typeof(Invoice) })]
+            public static class InvoiceActions
+            {
+                [CedarAction] public const string Read = "readInvoice";
+                [CedarAction(Resources = new[] { typeof(Report), typeof(Invoice), typeof(Report) })] public const string Export = "exportInvoices";
+                [CedarAction(Principal = typeof(GroupRef), Resource = typeof(Report))] public const string Print = "printInvoice";
+                [CedarAction(Principals = new System.Type[0])] public const string Keep = "keepInvoice";
+            }
+        }
+        """;
     /// <summary>
     /// Raw policies: a static policy, a template, a pinned name with a description, Windows line endings and a policy whose text
     /// holds characters that JSON has to escape.
@@ -388,6 +466,58 @@ internal static class Sources
     /// and method forms, the context of an action, and the scopes Any, Is, In, IsIn and Equals.
     /// </summary>
     public const string TypedPolicies = TypedSupport + TypedPolicyMembers + "\n    }\n";
+
+    // Action sets: two actions that share the context ApprovalContext, an enum action, and policies that name several actions.
+    private const string ActionSetMembers = """
+            [CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice), Context = typeof(ApprovalContext))]
+            public static class ShippingActions
+            {
+                [CedarAction] public const string Cancel = "cancelShipment";
+                [CedarAction] public const string Reroute = "rerouteShipment";
+            }
+            public static class ActionSetPolicies
+            {
+                // Constants, no context read.
+                [CedarPolicy]
+                public static Policy ReadOrApprove => Policy.Permit(
+                        principal: p => p.Is<UserRef>(),
+                        action: a => a.In(InvoiceActions.Read, InvoiceActions.Approve),
+                        resource: r => r.Is<Invoice>());
+                // Two actions with the same context: the context can be read.
+                [CedarPolicy]
+                public static Policy CancelOrReroute => Policy.Permit(
+                        principal: p => p.Is<UserRef>(),
+                        action: a => a.In(ShippingActions.Cancel, ShippingActions.Reroute),
+                        resource: r => r.Is<Invoice>())
+                    .When<ApprovalContext>((p, r, c) => c.MfaPresent);
+                // A repeated action stays at its first position.
+                [CedarPolicy]
+                public static Policy CancelDeduped => Policy.Permit(
+                        principal: p => p.Is<UserRef>(),
+                        action: a => a.In(ShippingActions.Cancel, ShippingActions.Reroute, ShippingActions.Cancel),
+                        resource: r => r.Is<Invoice>());
+                // The order as written, not sorted.
+                [CedarPolicy]
+                public static Policy RerouteThenCancel => Policy.Forbid(
+                        principal: p => p.Any(),
+                        action: a => a.In(ShippingActions.Reroute, ShippingActions.Cancel),
+                        resource: r => r.Is<Invoice>());
+                // A constant and an enum member in one list.
+                [CedarPolicy]
+                public static Policy VoidOrRead => Policy.Permit(
+                        principal: p => p.Is<UserRef>(),
+                        action: a => a.In(AdminAction.Void, InvoiceActions.Read),
+                        resource: r => r.Is<Invoice>());
+                // One element is still a list.
+                [CedarPolicy]
+                public static Policy ReadOne => Policy.Permit(
+                        principal: p => p.Any(),
+                        action: a => a.In(InvoiceActions.Read),
+                        resource: r => r.Any());
+            }
+        """;
+    /// <summary>Typed policies that name several actions with <c>a.In(...)</c>. Golden/policies-action-sets.* hold the expected output.</summary>
+    public const string ActionSetPolicySamples = TypedSupport + ActionSetMembers + "\n    }\n";
 
     /// <summary>
     /// A project that looks like the example project: the Invoice sample, stubs of an identity project, actions in both styles,

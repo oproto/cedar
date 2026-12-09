@@ -114,14 +114,15 @@ internal sealed record CedarTypeModel(
 
 /// <summary>
 /// One Cedar action. <c>Name</c> is the Cedar action name, <c>DeclaringType</c> the C# simple name of its container and
-/// <c>MemberName</c> the name of the field or enum member that declares it. A missing principal or resource is null.
+/// <c>MemberName</c> the name of the field or enum member that declares it. <c>Principals</c> and <c>Resources</c> are the
+/// declared types, distinct and in declaration order, and are empty when the action declares none.
 /// </summary>
 internal sealed record ActionModel(
     string Name,
     string DeclaringType,
     string MemberName,
-    EntityRefExpr? Principal,
-    EntityRefExpr? Resource,
+    EquatableArray<EntityRefExpr> Principals,
+    EquatableArray<EntityRefExpr> Resources,
     CommonRefExpr? Context,
     LocationInfo? Location);
 
@@ -149,10 +150,18 @@ internal sealed record PolicyModel(
 /// <summary>The value of the assembly's <c>CedarNamespace</c> attribute. <c>Name</c> is null when it is missing.</summary>
 internal sealed record NamespaceInfo(string? Name, string AssemblyName);
 
+/// <summary>One constant of the generated type names: the C# member name and the qualified Cedar name that is its value.</summary>
+internal sealed record TypeNameEntry(string MemberName, string QualifiedName);
+/// <summary>
+/// The constants of the generated <c>CedarTypeNames</c>. <c>ActionType</c> is the qualified action type (<c>Billing::Action</c>),
+/// <c>Entities</c> the entity types and stubs, <c>CommonTypes</c> the records. Both lists are sorted by member name.
+/// </summary>
+internal sealed record TypeNamesModel(string ActionType, EquatableArray<TypeNameEntry> Entities, EquatableArray<TypeNameEntry> CommonTypes);
 /// <summary>
 /// What the generator produces. <c>SchemaJson</c> is null when nothing is emitted: no Cedar type is declared, or an error was found.
 /// <c>Actions</c> are the actions of the schema without source positions, empty when there are none or an error was found.
 /// <c>PoliciesJson</c> is the policy manifest, and is null when the project has no policy or an error was found.
+/// <c>TypeNames</c> is null when the project declares no entity, record or stub, or an error was found.
 /// </summary>
 internal sealed record FragmentResult(
     EquatableArray<DiagnosticInfo> Diagnostics,
@@ -160,7 +169,8 @@ internal sealed record FragmentResult(
     string? SchemaJson,
     string? ExternalsJson,
     EquatableArray<ActionModel> Actions,
-    string? PoliciesJson)
+    string? PoliciesJson,
+    TypeNamesModel? TypeNames)
 {
-    public static readonly FragmentResult Empty = new FragmentResult(default, null, null, null, default, null);
+    public static readonly FragmentResult Empty = new FragmentResult(default, null, null, null, default, null, null);
 }

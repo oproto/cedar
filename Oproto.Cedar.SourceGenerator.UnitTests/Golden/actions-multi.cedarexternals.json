@@ -1,0 +1,18 @@
+{
+  "formatVersion": 1,
+  "assembly": "GeneratorInput",
+  "namespace": "Billing",
+  "externalTypes": [
+    {
+      "name": "Identity::Group"
+    },
+    {
+      "name": "Identity::User",
+      "attributes": {
+        "Department": {
+          "type": "String"
+        }
+      }
+    }
+  ]
+}

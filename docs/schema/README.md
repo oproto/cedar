@@ -2,7 +2,7 @@
 title: "Cedar Schema"
 category: "schema"
 order: 10
-keywords: ["schema", "source generator", "fragment", "CedarFragment", "cedarschema.json", "cedarexternals.json", "cedarpolicies.json", "PoliciesJson", "build task", "GenerateCedarFragment", "CedarFragmentOutputDirectory"]
+keywords: ["schema", "source generator", "fragment", "CedarFragment", "CedarTypeNames", "cedarschema.json", "cedarexternals.json", "cedarpolicies.json", "PoliciesJson", "build task", "GenerateCedarFragment", "CedarFragmentOutputDirectory"]
 ---
 [Documentation](../README.md) > Cedar Schema
 # Cedar Schema
@@ -31,6 +31,7 @@ public class Invoice
 }
 ```
 
+   The generator also emits `CedarTypeNames.g.cs` with `Oproto.Cedar.Generated.CedarTypeNames`, an `internal static class` of `const string` members with the qualified Cedar names of the types, so code does not repeat them as string literals. See [Generated type names](declaring-entities.md#generated-type-names).
 4. After the compiler has run, the build task `WriteCedarFragmentTask` reads the constants from the compiled assembly in `obj/` and writes the output files. The task reads the assembly metadata and loads no code from it. A constant string is safe for AOT and trimming.
 
 Both strings use `\n` line breaks and 2-space indentation and have no trailing newline. The task appends one `\n` and writes UTF-8 without a byte order mark.

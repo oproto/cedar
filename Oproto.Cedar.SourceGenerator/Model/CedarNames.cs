@@ -23,6 +23,8 @@ internal static class CedarNames
     // ---- named arguments of the action attributes ---------------------------------------------------------------
     public const string PrincipalArgument = "Principal";
     public const string ResourceArgument = "Resource";
+    public const string PrincipalsArgument = "Principals";
+    public const string ResourcesArgument = "Resources";
     public const string ContextArgument = "Context";
 
     // ---- named arguments of [CedarPolicy] -----------------------------------------------------------------------
@@ -67,6 +69,12 @@ internal static class CedarNames
     public const string GeneratedNamespace = "Oproto.Cedar.Generated";
     public const string ActionNamesClass = "CedarActionNames";
     public const string ActionNamesFile = "CedarActionNames.g.cs";
+    // The constants of the qualified type names. One place to rename them.
+    public const string TypeNamesClass = "CedarTypeNames";
+    public const string TypeNamesFile = "CedarTypeNames.g.cs";
+    public const string EntitiesClass = "Entities";
+    public const string CommonTypesClass = "CommonTypes";
+    public const string ActionTypeConstant = "ActionType";
     public const string PoliciesJsonConstant = "PoliciesJson";
 
     /// <summary>The Cedar prefix of an action UID: <c>Billing::Action::"read"</c>.</summary>

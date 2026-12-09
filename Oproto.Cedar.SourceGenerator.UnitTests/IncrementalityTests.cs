@@ -203,6 +203,24 @@ public class IncrementalityTests
     }
 
     [Fact]
+    public void ChangingTheResourcesOfAnAction_RunsTheActionsStepAndRegeneratesTheOutput()
+    {
+        var (first, second) = Edit(Sources.MultiTypeActions, Sources.MultiTypeActions.Replace("typeof(Receipt), typeof(Invoice) })]", "typeof(Receipt), typeof(Report) })]"));
+        var result = RunTwice(first, second);
+        Reasons(result, TrackingNames.Actions).Should().Contain(IncrementalStepRunReason.Modified);
+        Reasons(result, TrackingNames.Fragment).Should().Contain(IncrementalStepRunReason.Modified);
+        OutputReasons(result).Should().Contain(IncrementalStepRunReason.Modified);
+        Reasons(result, TrackingNames.Entities).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
+    [Fact]
+    public void AddingWhitespaceInAnArrayOfTypes_DoesNotRegenerateTheOutput()
+    {
+        var (first, second) = Edit(Sources.MultiTypeActions, Sources.MultiTypeActions.Replace("typeof(Receipt), typeof(Invoice) })]", "typeof(Receipt),   typeof(Invoice) })]"));
+        var result = RunTwice(first, second);
+        Reasons(result, TrackingNames.Fragment).Should().OnlyContain(reason => reason == IncrementalStepRunReason.Unchanged);
+        OutputReasons(result).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
+    [Fact]
     public void ChangingAnEntity_LeavesTheActionsStepUnchanged()
     {
         var (first, second) = Edit(Sources.Actions, Sources.Actions.Replace("Number", "Numbex"));
@@ -336,5 +354,26 @@ public class IncrementalityTests
         var result = RunTwice(first, second);
 
         FragmentSource(result).Should().Contain("resource.Status == 2").And.NotContain("\"\"Paid\"\"");
+    }
+
+    private static string TypeNamesOf(GeneratorRunResult result) =>
+        result.GeneratedSources.Single(source => source.HintName == "CedarTypeNames.g.cs").SourceText.ToString();
+    [Fact]
+    public void MovingDeclarations_LeavesTheTypeNamesFileReused()
+    {
+        var (first, second) = Edit(Sources.TypeNamesProject, "\n\n" + Sources.TypeNamesProject);
+        var result = RunTwice(first, second);
+        Reasons(result, TrackingNames.Fragment).Should().OnlyContain(reason => reason == IncrementalStepRunReason.Unchanged);
+        OutputReasons(result).Should().OnlyContain(reason => Reused.Contains(reason));
+        TypeNamesOf(result).Should().Contain("public const string Invoice");
+    }
+    [Fact]
+    public void AddingAnEntity_RegeneratesTheTypeNamesFile()
+    {
+        var (first, second) = Edit(Sources.TypeNamesProject, Sources.TypeNamesProject.Replace("[CedarRecord]\n    public class Address", "[CedarEntity] public class Receipt { }\n    [CedarRecord]\n    public class Address"));
+        var result = RunTwice(first, second);
+        Reasons(result, TrackingNames.Fragment).Should().Contain(IncrementalStepRunReason.Modified);
+        OutputReasons(result).Should().Contain(IncrementalStepRunReason.Modified);
+        TypeNamesOf(result).Should().Contain("public const string Receipt = @\"Billing::Receipt\";");
     }
 }

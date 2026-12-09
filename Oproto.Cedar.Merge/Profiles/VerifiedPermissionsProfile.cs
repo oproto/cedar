@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 namespace Oproto.Cedar.Merge;
 
@@ -64,6 +65,22 @@ public sealed class VerifiedPermissionsProfile : ITargetProfile
             diagnostics.Add(Error(
                 MergeCodes.SchemaTooLarge,
                 $"The merged schema is {input.CompactSchemaByteCount} bytes without whitespace, above the limit of {_limits.MaxSchemaBytes} bytes.",
+                allSources,
+                null));
+        }
+        else if (_limits.SchemaSizeWarningPercent > 0
+            && _limits.SchemaSizeWarningPercent < 100
+            && (long)input.CompactSchemaByteCount * 100 >= (long)_limits.MaxSchemaBytes * _limits.SchemaSizeWarningPercent)
+        {
+            var size = input.CompactSchemaByteCount;
+            var max = _limits.MaxSchemaBytes;
+            var percent = _limits.SchemaSizeWarningPercent;
+            var tenths = max == 0 ? 0 : (long)size * 1000 / max;
+            var threshold = ((long)max * percent + 99) / 100;
+            diagnostics.Add(new MergeDiagnostic(
+                MergeCodes.SchemaSizeWarning,
+                MergeSeverity.Warning,
+                $"The merged schema is {size} bytes without whitespace, {(tenths / 10.0).ToString("0.0", CultureInfo.InvariantCulture)}% of the limit of {max} bytes. The warning starts at {percent}% ({threshold} bytes).",
                 allSources,
                 null));
         }

@@ -48,10 +48,14 @@ public class CedarAttributesTests
         var actions = new CedarActionsAttribute();
         actions.Principal.Should().BeNull();
         actions.Resource.Should().BeNull();
+        actions.Principals.Should().BeNull();
+        actions.Resources.Should().BeNull();
         actions.Context.Should().BeNull();
         var action = new CedarActionAttribute();
         action.Principal.Should().BeNull();
         action.Resource.Should().BeNull();
+        action.Principals.Should().BeNull();
+        action.Resources.Should().BeNull();
         action.Context.Should().BeNull();
         var policy = new CedarPolicyAttribute();
         policy.Name.Should().BeNull();
@@ -96,7 +100,11 @@ public class CedarAttributesTests
     {
         [CedarAction(Resource = typeof(TypeParent))]
         public const string Read = "read";
+        [CedarAction(Principals = new[] { typeof(TypeParent), typeof(TypeChild) }, Resources = new[] { typeof(StringChild) })]
+        public const string Several = "several";
     }
+    [CedarActions(Principals = new[] { typeof(TypeParent) }, Resources = new[] { typeof(StringChild), typeof(TypeChild) })]
+    private static class PluralContainer { }
 
     [CedarPolicy(Name = "pinned", Description = "text")]
     private const string RawPolicy = "permit (principal, action, resource);";
@@ -111,6 +119,15 @@ public class CedarAttributesTests
         var action = typeof(ActionContainer).GetField(nameof(ActionContainer.Read))!.GetCustomAttribute<CedarActionAttribute>()!;
         action.Resource.Should().Be(typeof(TypeParent));
         action.Principal.Should().BeNull();
+        action.Principals.Should().BeNull();
+        var several = typeof(ActionContainer).GetField(nameof(ActionContainer.Several))!.GetCustomAttribute<CedarActionAttribute>()!;
+        several.Principals.Should().Equal(typeof(TypeParent), typeof(TypeChild));
+        several.Resources.Should().Equal(typeof(StringChild));
+        several.Principal.Should().BeNull();
+        var plural = typeof(PluralContainer).GetCustomAttribute<CedarActionsAttribute>()!;
+        plural.Principals.Should().Equal(typeof(TypeParent));
+        plural.Resources.Should().Equal(typeof(StringChild), typeof(TypeChild));
+        plural.Resource.Should().BeNull();
         var policy = typeof(CedarAttributesTests)
             .GetField(nameof(RawPolicy), BindingFlags.NonPublic | BindingFlags.Static)!
             .GetCustomAttribute<CedarPolicyAttribute>()!;

@@ -52,6 +52,17 @@ public class PolicyBuilderTests
         r => r.Is<Invoice>());
 
     [Fact]
+    public void ActionIn_AcceptsConstantsEnumMembersAndAMix()
+    {
+        var constants = Policy.Permit(p => p.Is<User>(), a => a.In(ReadAction, "writeInvoice"), r => r.Is<Invoice>());
+        var members = Policy.Permit(p => p.Is<User>(), a => a.In(Op.Read, Op.Write), r => r.Is<Invoice>());
+        var mixed = Policy.Permit(p => p.Is<User>(), a => a.In(ReadAction, Op.Write), r => r.Is<Invoice>());
+        constants.Should().BeOfType<Policy<User, Invoice>>();
+        members.Should().BeOfType<Policy<User, Invoice>>();
+        mixed.Should().BeOfType<Policy<User, Invoice>>();
+    }
+
+    [Fact]
     public void Permit_InfersThePrincipalAndResourceTypesFromTheLambdas()
     {
         var policy = Policy.Permit(p => p.Is<User>(), a => a.Equals(ReadAction), r => r.Is<Invoice>());

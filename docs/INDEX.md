@@ -33,6 +33,8 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 **CedarActionNames (generated constants)**
 - [Actions](policies/actions.md#the-generated-constants)
 
+**CedarTypeNames (generated constants)**
+- [Declaring Entities](schema/declaring-entities.md#generated-type-names)
 **CedarExternal and stubs**
 - [External References](schema/external-references.md)
 **CI recipe for the merge**
@@ -48,7 +50,7 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 - [Roadmap](ROADMAP.md)
 **Diagnostics (CEDAR001 to CEDAR013)**
 - [Diagnostics](schema/diagnostics.md)
-**Diagnostics of the merge (CEDARM001 to CEDARM101)**
+**Diagnostics of the merge (CEDARM001 to CEDARM102)**
 - [Merge Diagnostics](merge/diagnostics.md)
 **Documentation changelog**
 - [Documentation Changelog](DOCUMENTATION_CHANGELOG.md)

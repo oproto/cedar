@@ -220,6 +220,7 @@ internal static class MergeCommand
                 MaxPolicyBytes = args.MaxPolicyBytes ?? config?.MaxPolicyBytes ?? ProfileLimits.Default.MaxPolicyBytes,
                 MaxTemplates = args.MaxTemplates ?? config?.MaxTemplates ?? ProfileLimits.Default.MaxTemplates,
                 MaxPolicyNameLength = args.MaxPolicyNameLength ?? config?.MaxPolicyNameLength ?? ProfileLimits.Default.MaxPolicyNameLength,
+                SchemaSizeWarningPercent = args.SchemaSizeWarningPercent ?? config?.SchemaSizeWarningPercent ?? ProfileLimits.Default.SchemaSizeWarningPercent,
             };
             var profileName = args.Profile ?? config?.Profile ?? VerifiedPermissionsProfile.ProfileName;
             settings.Profile = TargetProfiles.Find(profileName, limits)

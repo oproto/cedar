@@ -167,22 +167,44 @@ internal sealed class PolicyTranslator
         }
     }
 
-    // action: Any() or Equals(action). The action that Equals names is remembered, because it decides whether the context can be read.
-    private string ActionScope(ExpressionSyntax argument, out ActionInfo? named)
+    // action: Any(), Equals(action) or In(actions). The actions that are named are remembered, because they decide whether the context can be read.
+    private string ActionScope(ExpressionSyntax argument, out IReadOnlyList<ActionInfo> named)
     {
-        named = null;
+        named = Array.Empty<ActionInfo>();
         var call = ScopeCall(argument, CedarNames.ActionScopeType, out var access, out var method);
         switch (method.Name)
         {
             case CedarNames.AnyMethod:
                 return CedarNames.ActionVariable;
             case CedarNames.EqualsMethod:
-                named = ResolveAction(Argument(call, 0));
-                return CedarNames.ActionVariable + " == " + FragmentBuilder.Qualify(_namespace, CedarNames.ActionEntityType) + "::" + CedarString(named.Name);
+                var single = ResolveAction(Argument(call, 0));
+                named = new[] { single };
+                return CedarNames.ActionVariable + " == " + ActionUid(single);
+            case CedarNames.InMethod:
+                var arguments = call.ArgumentList.Arguments;
+                if (arguments.Count == 0)
+                {
+                    throw Unsupported(call, "an action list needs at least one action");
+                }
+                // Order as written, a repeated action stays at its first position.
+                var distinct = new List<ActionInfo>();
+                foreach (var item in arguments)
+                {
+                    var action = ResolveAction(item.Expression);
+                    if (!distinct.Exists(existing => existing.Name == action.Name))
+                    {
+                        distinct.Add(action);
+                    }
+                }
+                named = distinct;
+                return CedarNames.ActionVariable + " in [" + string.Join(", ", distinct.Select(ActionUid)) + "]";
             default:
                 throw Unsupported(access, "'" + method.Name + "' is not a scope method");
         }
     }
+
+    private string ActionUid(ActionInfo action) =>
+        FragmentBuilder.Qualify(_namespace, CedarNames.ActionEntityType) + "::" + CedarString(action.Name);
 
     // A scope argument is a lambda with one parameter whose body is one call on that parameter, such as p => p.Is<User>().
     private InvocationExpressionSyntax ScopeCall(ExpressionSyntax argument, string scopeType, out MemberAccessExpressionSyntax access, out IMethodSymbol method)
@@ -265,7 +287,7 @@ internal sealed class PolicyTranslator
 
     // ---- conditions ---------------------------------------------------------------------------------------------
 
-    private string Condition(InvocationExpressionSyntax call, IMethodSymbol method, ActionInfo? named)
+    private string Condition(InvocationExpressionSyntax call, IMethodSymbol method, IReadOnlyList<ActionInfo> named)
     {
         var lambda = Lambda(Required(MatchArguments(call, method), CedarNames.ConditionParameter, call));
         if (lambda.Parameters.Count < 2 || lambda.Parameters.Count > 3)
@@ -288,29 +310,36 @@ internal sealed class PolicyTranslator
         return Require(condition, Kind.Boolean, lambda.Body, "a condition must be a boolean expression").Text;
     }
 
-    // Why the context cannot be read: it needs one named action that declares a context, and the type argument of
+    // Why the context cannot be read: it needs named actions that all declare a context, and the type argument of
     // When<TContext> must be that type. Null when it can be read.
-    private string? ContextProblem(InvocationExpressionSyntax call, ActionInfo? named)
+    private string? ContextProblem(InvocationExpressionSyntax call, IReadOnlyList<ActionInfo> named)
     {
-        if (named is null)
+        if (named.Count == 0)
         {
             return "the context can be read only when the action scope is Equals(<an action that declares a Context>)";
         }
-
-        if (named.ContextType is null)
-        {
-            return "the action '" + named.Name + "' declares no Context";
-        }
-
         var given = TypeArgumentNode(call, 0) is TypeSyntax written ? _model.GetTypeInfo(written, _cancellationToken).Type : null;
-        if (given is null || !SymbolEqualityComparer.Default.Equals(given, named.ContextType))
+        if (named.Count == 1)
         {
-            return "the action '" + named.Name + "' declares the context '" + TypeMapper.Display(named.ContextType) + "', and When<TContext> must name that type";
+            var only = named[0];
+            if (only.ContextType is null)
+            {
+                return "the action '" + only.Name + "' declares no Context";
+            }
+            if (given is null || !SymbolEqualityComparer.Default.Equals(given, only.ContextType))
+            {
+                return "the action '" + only.Name + "' declares the context '" + TypeMapper.Display(only.ContextType) + "', and When<TContext> must name that type";
+            }
+            return null;
         }
-
+        var names = string.Join(", ", named.Select(action => "'" + action.Name + "'"));
+        if (given is null || named.Any(action => action.ContextType is null || !SymbolEqualityComparer.Default.Equals(given, action.ContextType)))
+        {
+            return "the actions " + names + " do not all declare the context '" + (given is null ? "?" : TypeMapper.Display(given))
+                + "' (an action without a Context or with another one). Use actions with one shared Context, or write the policy as raw text";
+        }
         return null;
     }
-
     private Operand TranslateOperand(ExpressionSyntax syntax)
     {
         var expression = SkipParentheses(syntax);

@@ -101,11 +101,106 @@ This declares the actions `Void` and `Archive`. The enum has no `[CedarEnum]` at
 | `Resource` | The same kinds of type | An entry of `resourceTypes` |
 | `Context` | A `[CedarRecord]` type of this project | `"context": {"type": "<namespace>::<Record>"}` |
 
-- An action takes one principal type and one resource type.
+- An action takes one principal type and one resource type. For several types of one side, see [Several principal and resource types](#several-principal-and-resource-types).
 - A member value wins over the container default. `Principal = null` and a `typeof` that does not resolve count as not set, so the default applies.
 - An action without a principal or a resource writes an empty array on that side, because the Cedar CLI rejects `appliesTo` without `principalTypes`. An action without a context has no `context` key.
 - A type that is both an entity and a stub resolves as the entity.
 - Any other type is `CEDAR008`: [Diagnostics](../schema/diagnostics.md#cedar008).
+
+## Several principal and resource types
+
+An action can apply to more than one principal type or resource type. `Principals` and `Resources` take an array of types, on `[CedarActions]` as the default of the container and on `[CedarAction]` for one action. They name the same kinds of type as `Principal` and `Resource`.
+
+```csharp
+using System.Collections.Generic;
+using Oproto.Cedar;
+
+[assembly: CedarNamespace("Shipping")]
+
+[CedarExternal("Identity::User")]
+public sealed class UserRef
+{
+    [CedarAttribute] public string Department { get; set; } = "";
+}
+
+[CedarExternal("Identity::Group")]
+public sealed class GroupRef { }
+
+[CedarEnum(CedarEnumRepresentation.String)]
+public enum ShipmentStatus { Open, Closed }
+
+[CedarEntity]
+public class Shipment
+{
+    [CedarAttribute] public ShipmentStatus Status { get; set; }
+    [CedarAttribute] public long Weight { get; set; }
+}
+
+[CedarEntity]
+public class Parcel
+{
+    [CedarAttribute] public ShipmentStatus Status { get; set; }
+    [CedarAttribute] public string Label { get; set; } = "";
+}
+
+// view applies to two principal types and two resource types. The order of the arrays does not matter.
+[CedarActions(
+    Principals = new[] { typeof(UserRef), typeof(GroupRef) },
+    Resources = new[] { typeof(Shipment), typeof(Parcel) })]
+public static class ShipmentActions
+{
+    [CedarAction] public const string View = "view";
+
+    // A value on the action replaces the default of the container for that side only.
+    [CedarAction(Resource = typeof(Parcel))] public const string Label = "label";
+}
+
+public static class ShipmentPolicies
+{
+    // The scope names one resource type, so the condition reads an attribute of that type.
+    [CedarPolicy]
+    public static Policy ViewLabelledParcels => Policy.Permit(
+            principal: p => p.Is<UserRef>(),
+            action: a => a.Equals(ShipmentActions.View),
+            resource: r => r.Is<Parcel>())
+        .When((p, r) => r.Label == "fragile");
+}
+```
+
+The schema lists every type of each side, sorted ordinally:
+
+```json
+{
+  "view": {
+    "appliesTo": {
+      "principalTypes": ["Identity::Group", "Identity::User"],
+      "resourceTypes": ["Shipping::Parcel", "Shipping::Shipment"]
+    }
+  }
+}
+```
+
+The rules:
+
+- `Principal` and `Principals` cannot both be set on one attribute, and neither can `Resource` and `Resources`. The generator reports `CEDAR008` on the plural argument. Setting `Principal` on the container and `Principals` on one action is fine: the two attributes are separate.
+- A value on the action, singular or plural, replaces the default of the container for that side. It does not add to it.
+- `null`, an empty array and an array of only `null` declare nothing, so the default of the container applies.
+- Every element is a `[CedarEntity]` or `[CedarExternal]` type of this project. An element that is not is `CEDAR008`, like a bad `Principal`.
+- A type that is listed twice is written once. The output does not depend on the order of the array. An action with one type produces the same schema as before.
+
+### Typed policies over several resource types
+
+A typed policy takes the type of `r` from its resource scope (`r.Is<T>()`), so a condition reads the attributes of that one type. The compiler checks this: `r.Any()` gives `object`, and `r.Status` on it is a C# compile error (`CS1061`), not a `CEDAR` diagnostic. A typed policy therefore cannot read an attribute that exists on only some of the types of an action without narrowing the scope. Write one typed policy per type, as `ViewLabelledParcels` does, or write the policy as raw text.
+
+Cedar checks a raw policy the same way. The Cedar CLI 4.15.0 validates every resource type that the action applies to. With the schema above (`Status` on both types, `Label` on `Parcel` only):
+
+| Raw condition on `resource` (unconstrained) | `cedar validate` |
+|---------------------------------------------|------------------|
+| `resource.Status == "Open"` | Passes. Both types have `Status` with the same type. |
+| `resource.Label == "x"` | Exit code 3: ``attribute `Label` on entity type `Shipping::Shipment` not found``. |
+| `resource is Shipping::Parcel && resource.Label == "x"` | Passes. |
+
+`tests/fixtures/cedar/multi-actions` and `validate.sh` check these results on every CI run. See [Cedar validation fixture](../../tests/fixtures/cedar/README.md).
 
 ## Sharing context fields
 Cedar has no built-in context fields, and a schema cannot express inheritance. To share fields across actions, put them in a base class. The generator copies the `[CedarAttribute]` properties of the base classes into every `[CedarRecord]` that derives from it. The base class is a plain abstract class: it needs no Cedar attribute and adds no type to the schema.
@@ -280,4 +375,4 @@ public static class AuditLog
 
 ## Related
 
-- A policy refers to an action through its field or enum member, see [Policies](policies.md). A policy that uses `action in Group` is written as raw Cedar text.
+- A policy refers to an action through its field or enum member, see [Policies](policies.md). One policy can cover several actions with `a.In(...)`, see [Action sets](policies.md#action-sets). A policy that uses `action in Group` is written as raw Cedar text.

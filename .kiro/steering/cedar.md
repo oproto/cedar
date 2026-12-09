@@ -1,10 +1,10 @@
 # Oproto.Cedar API Reference
-# Updated 2026-12-04
+# Updated 2026-12-09
 Compact reference for the Cedar schema, action and policy API of Oproto.Cedar. `TimeOnly`, `Dictionary`, merge targets other than Verified Permissions, the check for an unconstrained policy template and fetching fragments are not implemented, so do not generate code for them.
 
 `Oproto.Cedar` and `Oproto.Cedar.Merge` target `net8.0` and `net10.0`. `net8.0` is transitional and is removed when .NET 8 is no longer supported in AWS Lambda. The generator output compiles with C# 12, the language version of the .NET 8 SDK.
 
-All types are in the namespace `Oproto.Cedar`. The generator ships inside the `Oproto.Cedar` package and runs at build time. It emits `Oproto.Cedar.Generated.CedarFragment` and, for actions, `Oproto.Cedar.Generated.CedarActionNames`.
+All types are in the namespace `Oproto.Cedar`. The generator ships inside the `Oproto.Cedar` package and runs at build time. It emits `Oproto.Cedar.Generated.CedarFragment`, `Oproto.Cedar.Generated.CedarTypeNames` and, for actions, `Oproto.Cedar.Generated.CedarActionNames`.
 
 ## Setup
 
@@ -62,8 +62,8 @@ public sealed class TenantRef
 | `CedarEnum(CedarEnumRepresentation)` | enum | `Representation` (`String` or `Long`) |
 | `CedarRecord` | class, struct | none. Emits a common type |
 | `CedarExternal(string name)` | class, struct | `Name`. A stub with a qualified Cedar name |
-| `CedarActions` | class, struct, enum | `Type? Principal`, `Type? Resource`, `Type? Context`. Defaults for its actions |
-| `CedarAction` | field | `Type? Principal`, `Type? Resource`, `Type? Context`. Overrides the defaults |
+| `CedarActions` | class, struct, enum | `Type? Principal`, `Type? Resource`, `Type[]? Principals`, `Type[]? Resources`, `Type? Context`. Defaults for its actions |
+| `CedarAction` | field | `Type? Principal`, `Type? Resource`, `Type[]? Principals`, `Type[]? Resources`, `Type? Context`. Overrides the defaults |
 | `CedarPolicy` | field, property, method | `string? Name`, `string? Description` |
 
 `CedarType`: `Inferred` (default), `String`, `Long`, `Boolean`, `Decimal`, `Datetime`, `Duration`, `IpAddr`. `CedarPresence`: `Inferred` (default), `Required`, `Optional`.
@@ -159,6 +159,8 @@ public static class ActionNames
 ```
 
 - `Principal` and `Resource` name a `[CedarEntity]` or `[CedarExternal]` type of the project. `Context` names a `[CedarRecord]` of the project. Anything else is `CEDAR008`. A member value wins over the container default.
+- `Principals = new[] { typeof(A), typeof(B) }` and `Resources = ...` list several types of one side. Singular and plural on one attribute is `CEDAR008`. A value on the action (singular or plural) replaces the container default for that side. `null`, an empty array and an array of `null` declare nothing. Duplicates are ignored, and `appliesTo` lists the types sorted ordinally.
+- A typed policy reads only the attributes of the type that its scope names (`r.Is<T>()`). For an action with several resource types write one policy per type, or raw text. `r.Any()` then `r.Status` is a C# error (`CS1061`).
 - The schema gets `"<name>": {"appliesTo": {"principalTypes": [...], "resourceTypes": [...], "context"?: {"type": "<ns>::<Record>"}}}`. A missing principal or resource is an empty array.
 - Action names are unique per project, as are the `[CedarActions]` type names (`CEDAR006`). A `[CedarAction]` field outside a `[CedarActions]` type is ignored.
 - `CedarActionNames.<Container>.<Member>` is an `internal const string` for each action. A typed policy of the same project references the declared field, not the generated constant.
@@ -231,10 +233,10 @@ public static class InvoicePolicies
 }
 ```
 
-- Scopes (`Policy.Permit` and `Policy.Forbid` take all three lambdas): principal and resource `Any()`, `Is<T>()`, `In(Policy.Entity<G>("id"))`, `IsIn<T, G>(...)`, `Equals(Policy.Entity<T>("id"))`. Action `Any()`, `Equals(<field or enum member>)`. `T` and `G` are `[CedarEntity]` or `[CedarExternal]` types (`CEDAR011`). An action that is not a `[CedarAction]` field is `CEDAR012`.
-- `When` and `Unless` each write one `when {}` or `unless {}` clause, in call order. `When<TContext>((p, r, c) => ...)` needs the type written, and reads `c.X` only when the action scope is `Equals(<action with that Context>)` (`CEDAR010`).
+- Scopes (`Policy.Permit` and `Policy.Forbid` take all three lambdas): principal and resource `Any()`, `Is<T>()`, `In(Policy.Entity<G>("id"))`, `IsIn<T, G>(...)`, `Equals(Policy.Entity<T>("id"))`. Action `Any()`, `Equals(<field or enum member>)`, `In(<fields or enum members>)` (one list, order as written, repeats collapse, `In()` is `CEDAR009`, a non-action is `CEDAR012`). `T` and `G` are `[CedarEntity]` or `[CedarExternal]` types (`CEDAR011`). An action that is not a `[CedarAction]` field is `CEDAR012`.
+- `When` and `Unless` each write one `when {}` or `unless {}` clause, in call order. `When<TContext>((p, r, c) => ...)` needs the type written, and reads `c.X` only when the action scope is `Equals(<action with that Context>)` or `In(<actions that all declare that Context>)` (`CEDAR010`).
 - Conditions: attribute paths from `p`, `r`, `c` through `[CedarAttribute]` properties of the type, inherited ones included, constants (string, bool, integers, enum members), `==` and `!=` on one kind (string, bool, long, enum, entity), `<` `<=` `>` `>=` on `Long`, `&&`, `||`, `!`, a bare bool attribute, `set.Contains(x)`, `Policy.Has(attribute)` and `Policy.Entity<T>("id")`. An enum needs `[CedarEnum]`. The call `.Contains` on an array needs `using System.Linq;`.
-- Anything else, including `decimal`, `datetime`, `ipaddr`, string methods, arithmetic, `?:`, variables, helper methods and `action in`, is `CEDAR009`. Write that policy as raw text.
+- Anything else, including `decimal`, `datetime`, `ipaddr`, string methods, arithmetic, `?:`, variables, helper methods and `action in Group`, is `CEDAR009`. Write that policy as raw text.
 - The manifest has `kind: "template"` for raw text with `?principal` or `?resource`, and `"static"` otherwise. The statements have no annotations.
 
 ## Type mapping
@@ -271,7 +273,16 @@ var cedarNamespace = CedarFragment.Namespace;   // "Billing"
 var schema = CedarFragment.SchemaJson;          // Cedar JSON schema, no trailing newline
 var externals = CedarFragment.ExternalsJson;    // references to types that other projects define
 // A fourth constant, CedarFragment.PoliciesJson, exists only when the project has a policy.
+
+// CedarTypeNames has the qualified Cedar names: Entities (entities and stubs), CommonTypes (records) and ActionType.
+public static class TypeNames
+{
+    public const string InvoiceType = CedarTypeNames.Entities.Invoice;     // "Billing::Invoice"
+    public const string ActionType = CedarTypeNames.ActionType;            // "Billing::Action"
+}
 ```
+
+`CedarTypeNames` is an `internal static class` in `Oproto.Cedar.Generated`. The member of a local type is its C# simple name, and the member of a stub is its declared name with `::` replaced by `_` (`Identity::User` is `Entities.Identity_User`). Members are sorted ordinally and a C# keyword gets `@`. `Entities` needs an entity or a stub, `CommonTypes` needs a record, `ActionType` is always there. It is emitted when the project has an entity, record or stub and no `CEDAR` error. Two equal member names in one nested class, or a member named `Entities` in `Entities` or `CommonTypes` in `CommonTypes`, are `CEDAR006`.
 
 The build task in the `Oproto.Cedar` package (`build/Oproto.Cedar.targets`) reads these constants from the compiled assembly after `CoreCompile` and writes `<AssemblyName>.cedarschema.json` (`SchemaJson`), `<AssemblyName>.cedarexternals.json` (`ExternalsJson`) and, when the project has policies, `<AssemblyName>.cedarpolicies.json` (`PoliciesJson`) to `bin/cedar/` of the project, each with one trailing `\n`. Do not write the files in code. Only a direct `PackageReference` to `Oproto.Cedar` gets the task. A project without Cedar types writes nothing. The build deletes stale files first. Cedar types, actions or policies without a `CedarFragment` (a `CEDAR` error lowered to a warning or `none`) fail the build with an `Oproto.Cedar:` error.
 
@@ -289,7 +300,7 @@ The schema is `{ "<ns>": { "commonTypes"?, "entityTypes", "actions" } }`. `commo
 The externals file is `{ "formatVersion": 1, "assembly": "<compilation name>", "namespace": ..., "externalTypes": [ { "name": ..., "attributes"?: {...} } ] }`. The policy manifest is `{ "formatVersion": 1, "assembly": ..., "namespace": ..., "policies": [ { "name": ..., "kind": "static" | "template", "description"?: ..., "statement": "<Cedar text>" } ] }`, sorted by name.
 
 ## Diagnostics
-All are errors. Any error suppresses `CedarFragment` and `CedarActionNames`.
+All are errors. Any error suppresses `CedarFragment`, `CedarActionNames` and `CedarTypeNames`.
 
 | ID | Cause |
 |----|-------|
@@ -298,9 +309,9 @@ All are errors. Any error suppresses `CedarFragment` and `CedarActionNames`.
 | `CEDAR003` | An enum has no `[CedarEnum]` |
 | `CEDAR004` | A property differs from the `From` model |
 | `CEDAR005` | `MemberOf` is not a local entity or stub, or not a qualified name |
-| `CEDAR006` | A Cedar type name, attribute name, action name, `[CedarActions]` type name or policy name is declared twice |
+| `CEDAR006` | A Cedar type name, attribute name, action name, `[CedarActions]` type name, policy name or generated type constant name is declared twice |
 | `CEDAR007` | A local class or struct without a `[CedarAttribute]` property is an attribute type |
-| `CEDAR008` | An action is not a `const string` or enum member with a name, or its `Principal`, `Resource` or `Context` is not valid |
+| `CEDAR008` | An action is not a `const string` or enum member with a name, or its `Principal`, `Principals`, `Resource`, `Resources` or `Context` is not valid, or a singular and its plural are both set |
 | `CEDAR009` | A policy member or typed expression is not supported. Use raw text |
 | `CEDAR010` | A typed policy reads an attribute that the type does not export, or a context that the action scope does not provide |
 | `CEDAR011` | A type in a typed policy scope or `Entity<T>` is not a local entity or stub |
@@ -313,12 +324,12 @@ All are errors. Any error suppresses `CedarFragment` and `CedarActionNames`.
 cedar-merge merge --input fragments --output-dir merged --put-schema-out merged/put-schema.json --cedar-validate
 ```
 - A source is `<stem>.cedarschema.json` + `<stem>.cedarexternals.json` (+ `<stem>.cedarpolicies.json`) in one folder. The source name is the folder relative to the input folder (`fragments/billing/x` is `billing`), or the stem for files in the root. Names must be unique (exit 2).
-- Options: `-i|--input`, `-c|--config`, `--exclude`, `--profile`, `--output-dir`, `--schema-out`, `--policies-out`, `--report-out`, `--put-schema-out`, `--max-schema-bytes`, `--max-namespaces`, `--max-policy-bytes`, `--max-templates`, `--max-policy-name-length`, `--cedar-validate`, `--cedar-path`. Defaults in the output folder: `merged.cedarschema.json`, `merged.cedarpolicies.json`, `merge-report.json`. The put-schema file has no default.
-- Config keys (strict JSON): `profile`, `inputs`, `sources[{name,path}]`, `exclude`, `output{directory,schema,policies,report,putSchema}`, `limits{maxSchemaBytes,maxNamespaces,maxPolicyBytes,maxTemplates,maxPolicyNameLength}`, `cedar{validate,path}`. A CLI value overrides it, and `--input` and `--exclude` replace the lists.
+- Options: `-i|--input`, `-c|--config`, `--exclude`, `--profile`, `--output-dir`, `--schema-out`, `--policies-out`, `--report-out`, `--put-schema-out`, `--max-schema-bytes`, `--max-namespaces`, `--max-policy-bytes`, `--max-templates`, `--max-policy-name-length`, `--schema-size-warning-percent`, `--cedar-validate`, `--cedar-path`. Defaults in the output folder: `merged.cedarschema.json`, `merged.cedarpolicies.json`, `merge-report.json`. The put-schema file has no default.
+- Config keys (strict JSON): `profile`, `inputs`, `sources[{name,path}]`, `exclude`, `output{directory,schema,policies,report,putSchema}`, `limits{maxSchemaBytes,maxNamespaces,maxPolicyBytes,maxTemplates,maxPolicyNameLength,schemaSizeWarningPercent}`, `cedar{validate,path}`. A CLI value overrides it, and `--input` and `--exclude` replace the lists.
 - Exit codes: 0 success, 1 merge errors (only the report is written), 2 usage or I/O error (nothing is written).
 - Rules: an identical item of two sources collapses, a different one is `CEDARM010`. Every reference must resolve (`CEDARM022`). A stub needs an owner entity type (`CEDARM020`) and its attributes must match (`CEDARM021`). Policies merge by name (`CEDARM011`).
-- Profile `verified-permissions`: schema 100000 compact bytes, 100 namespaces, 10000 bytes per policy, 40 templates (`CEDARM031` to `CEDARM034`), policy names of at most 145 characters from `[a-zA-Z0-9-/_]` (`CEDARM035`), empty namespace `CEDARM030`. The check for an unconstrained template is not implemented. The Cedar CLI and Verified Permissions are left for it.
-- Other codes: `CEDARM001` invalid JSON, `002`/`003` unpaired files, `004` bad `formatVersion`, `005` layout, `040` `cedar validate` failed, `101` assembly name differs (warning).
+- Profile `verified-permissions`: schema 100000 compact bytes, 100 namespaces, 10000 bytes per policy, 40 templates (`CEDARM031` to `CEDARM034`), policy names of at most 145 characters from `[a-zA-Z0-9-/_]` (`CEDARM035`), empty namespace `CEDARM030`. The warning `CEDARM102` appears when the schema is at or above `schemaSizeWarningPercent` (default 80, whole number 0 to 100, 0 off, 100 never warns) of the limit and not above it. The check for an unconstrained template is not implemented. The Cedar CLI and Verified Permissions are left for it.
+- Other codes: `CEDARM001` invalid JSON, `002`/`003` unpaired files, `004` bad `formatVersion`, `005` layout, `040` `cedar validate` failed, `101` assembly name differs (warning), `102` schema near the size limit (warning).
 ```csharp
 using Oproto.Cedar.Merge;
 

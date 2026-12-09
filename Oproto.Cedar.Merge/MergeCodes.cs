@@ -55,4 +55,6 @@ public static class MergeCodes
 
     /// <summary>The <c>assembly</c> member of a file differs from the assembly name of its source.</summary>
     public const string AssemblyMismatch = "CEDARM101";
+    /// <summary>The merged schema is at or above the warning percentage of the size limit, and not above the limit (warning, target profile).</summary>
+    public const string SchemaSizeWarning = "CEDARM102";
 }

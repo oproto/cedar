@@ -65,4 +65,4 @@ Every output file is UTF-8 without a byte order mark, with LF line breaks and on
 - [CI Recipe](ci-recipe.md): a pipeline that merges the fragments and calls `put-schema`
 - [Verify with Verified Permissions](verify-with-verified-permissions.md): a manual script that checks the merged output against the real service, and a probe for empty `appliesTo` arrays
 - [Library](library.md): `CedarMerger`, `FragmentFolder`, `MergeResult` and a custom `ITargetProfile`
-- [Diagnostics](diagnostics.md): `CEDARM001` to `CEDARM101`
+- [Diagnostics](diagnostics.md): `CEDARM001` to `CEDARM102`

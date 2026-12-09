@@ -87,6 +87,8 @@ public class Invoice
 }
 ```
 
+## Constants for stubs
+Each stub also gets a constant in `CedarTypeNames.Entities`, named like the stub with `::` replaced by `_`: `Identity::User` is `CedarTypeNames.Entities.Identity_User`, with the value `Identity::User`. See [Generated type names](declaring-entities.md#generated-type-names).
 ## The externals file
 `ExternalsJson` starts with `formatVersion` (the number `1`) and `assembly` (the name of the compilation that wrote it), then the `namespace`. It lists every reference of the project, one entry per stub plus one per distinct `MemberOf` string that no stub names. `attributes` appears only when the stub declares properties. Entries are sorted by name.
 

@@ -1,0 +1,76 @@
+{
+  "Billing": {
+    "entityTypes": {
+      "Invoice": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "Number": {
+              "type": "String"
+            }
+          }
+        }
+      },
+      "Receipt": {
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      },
+      "Report": {
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      }
+    },
+    "actions": {
+      "exportInvoices": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::Group",
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Invoice",
+            "Billing::Report"
+          ]
+        }
+      },
+      "keepInvoice": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::Group",
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Invoice",
+            "Billing::Receipt"
+          ]
+        }
+      },
+      "printInvoice": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::Group"
+          ],
+          "resourceTypes": [
+            "Billing::Report"
+          ]
+        }
+      },
+      "readInvoice": {
+        "appliesTo": {
+          "principalTypes": [
+            "Identity::Group",
+            "Identity::User"
+          ],
+          "resourceTypes": [
+            "Billing::Invoice",
+            "Billing::Receipt"
+          ]
+        }
+      }
+    }
+  }
+}
