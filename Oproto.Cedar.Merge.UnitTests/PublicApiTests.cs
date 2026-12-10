@@ -18,7 +18,7 @@ public class PublicApiTests
         codes.Should().BeEquivalentTo(new[]
         {
             "CEDARM001", "CEDARM002", "CEDARM003", "CEDARM004", "CEDARM005", "CEDARM010", "CEDARM011", "CEDARM020", "CEDARM021", "CEDARM022",
-            "CEDARM030", "CEDARM031", "CEDARM032", "CEDARM033", "CEDARM034", "CEDARM035", "CEDARM040", "CEDARM101",
+            "CEDARM030", "CEDARM031", "CEDARM032", "CEDARM033", "CEDARM034", "CEDARM035", "CEDARM040", "CEDARM101", "CEDARM102",
         });
     }
 

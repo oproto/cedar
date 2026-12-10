@@ -22,6 +22,20 @@ public sealed class CedarActionsAttribute : Attribute
     /// <see cref="CedarExternalAttribute"/> type of the same assembly.
     /// </summary>
     public Type? Resource { get; set; }
+    /// <summary>
+    /// Gets or sets the default principal types of the actions of this container, for actions that apply to several principal
+    /// types: <see cref="CedarEntityAttribute"/> or <see cref="CedarExternalAttribute"/> types of the same assembly. It is
+    /// mutually exclusive with <see cref="Principal"/> on the same attribute. Duplicates are ignored, and an empty array or
+    /// <see langword="null"/> declares nothing.
+    /// </summary>
+    public Type[]? Principals { get; set; }
+    /// <summary>
+    /// Gets or sets the default resource types of the actions of this container, for actions that apply to several resource
+    /// types: <see cref="CedarEntityAttribute"/> or <see cref="CedarExternalAttribute"/> types of the same assembly. It is
+    /// mutually exclusive with <see cref="Resource"/> on the same attribute. Duplicates are ignored, and an empty array or
+    /// <see langword="null"/> declares nothing.
+    /// </summary>
+    public Type[]? Resources { get; set; }
 
     /// <summary>
     /// Gets or sets the default context type of the actions of this container: a <see cref="CedarRecordAttribute"/> type

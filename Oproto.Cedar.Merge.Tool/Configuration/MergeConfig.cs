@@ -45,6 +45,7 @@ internal sealed class MergeConfig
 
     public int? MaxTemplates { get; private set; }
     public int? MaxPolicyNameLength { get; private set; }
+    public int? SchemaSizeWarningPercent { get; private set; }
 
     public bool CedarValidate { get; private set; }
 
@@ -244,7 +245,9 @@ internal sealed class MergeConfig
         {
             foreach (var member in Members(value, "limits"))
             {
-                var number = Count(member.Value, "limits." + member.Name);
+                var number = member.Name == "schemaSizeWarningPercent"
+                    ? Percent(member.Value, "limits." + member.Name)
+                    : Count(member.Value, "limits." + member.Name);
                 switch (member.Name)
                 {
                     case "maxSchemaBytes":
@@ -261,6 +264,9 @@ internal sealed class MergeConfig
                         break;
                     case "maxPolicyNameLength":
                         _config.MaxPolicyNameLength = number;
+                        break;
+                    case "schemaSizeWarningPercent":
+                        _config.SchemaSizeWarningPercent = number;
                         break;
                     default:
                         throw Unknown("limits", member.Name);
@@ -328,6 +334,14 @@ internal sealed class MergeConfig
             return text;
         }
 
+        private int Percent(JsonElement element, string where)
+        {
+            if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var number) && number >= 0 && number <= 100)
+            {
+                return number;
+            }
+            throw Wrong(where, "a whole number from 0 to 100");
+        }
         private int Count(JsonElement element, string where)
         {
             if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var number) && number >= 0)

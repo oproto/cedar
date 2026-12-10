@@ -12,7 +12,7 @@ A policy is a member that carries `[CedarPolicy]`. It is either raw Cedar text o
 
 | Form | Member | Use it for |
 |------|--------|-----------|
-| Raw text | A `const string` field | Anything Cedar can express. Templates. `decimal`, `action in`, `like`. |
+| Raw text | A `const string` field | Anything Cedar can express. Templates. `decimal`, `action in Group`, `like`. |
 | Typed | A `static` property or a `static` method that returns `Policy` | Policies that the compiler can check against your own entity types, attributes and actions. |
 
 `[CedarPolicy]` has two optional properties:
@@ -202,12 +202,74 @@ The scope arguments can be positional or named. Each is a lambda that makes one 
 | Exactly one entity | `r => r.Equals(Policy.Entity<Invoice>("inv-1"))` | `resource == Billing::Invoice::"inv-1"` |
 | Action, any | `a => a.Any()` | `action` |
 | Action, one | `a => a.Equals(InvoiceActions.Read)` or `a => a.Equals(InvoiceAdminAction.Void)` | `action == Billing::Action::"readInvoice"` |
+| Action, several | `a => a.In(InvoiceActions.Read, InvoiceActions.Approve)` | `action in [Billing::Action::"readInvoice", Billing::Action::"approveInvoice"]` |
 
 - The type argument of `Is`, `IsIn`, `In`, `Equals` and `Entity<T>` is a `[CedarEntity]` or `[CedarExternal]` type of this project (`CEDAR011`).
 - The action is a field marked `[CedarAction]` in a type marked `[CedarActions]`, or an enum member of such a type. A string literal or any other value is `CEDAR012`.
 - `Policy.Entity<T>("id")` needs a constant string. With `using static Oproto.Cedar.Policy;` it is written `Entity<GroupRef>("finance")`.
 - The type arguments `TPrincipal` and `TResource` of the policy come from the scope lambdas, so `r.Status` in a condition is typed. `p.Any()` gives `object`, so a condition cannot read attributes of such a principal.
+- An action can apply to several resource types ([Several principal and resource types](actions.md#several-principal-and-resource-types)). The policy reads only attributes of the type that its scope names, so write `r.Is<T>()`, one policy per type, or use raw text. `r.Any()` followed by `r.Status` does not compile.
 
+### Action sets
+`a.In(...)` covers several actions with one policy. The arguments are the same things that `Equals` takes: constants and enum members that carry `[CedarAction]`. One call may mix both styles. The statement is always the list form, also for one action.
+```csharp
+using Oproto.Cedar;
+[assembly: CedarNamespace("Billing")]
+[CedarExternal("Identity::User")]
+public sealed class UserRef { }
+[CedarEntity]
+public class Invoice
+{
+    [CedarAttribute] public bool Locked { get; set; }
+}
+[CedarRecord]
+public class RequestContext
+{
+    [CedarAttribute] public bool MfaPresent { get; set; }
+}
+[CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice), Context = typeof(RequestContext))]
+public static class InvoiceChanges
+{
+    [CedarAction] public const string Cancel = "cancelInvoice";
+    [CedarAction] public const string Reroute = "rerouteInvoice";
+}
+[CedarActions(Principal = typeof(UserRef), Resource = typeof(Invoice))]
+public enum InvoiceHold
+{
+    [CedarAction] Hold,
+}
+public static class InvoiceSetPolicies
+{
+    // Two actions with the same context: the condition can read it.
+    [CedarPolicy]
+    public static Policy CancelOrReroute => Policy.Permit(
+            principal: p => p.Is<UserRef>(),
+            action: a => a.In(InvoiceChanges.Cancel, InvoiceChanges.Reroute),
+            resource: r => r.Is<Invoice>())
+        .When<RequestContext>((p, r, c) => c.MfaPresent);
+    // A constant and an enum member in one list. This condition does not read the context.
+    [CedarPolicy]
+    public static Policy CancelOrHold => Policy.Permit(
+            principal: p => p.Is<UserRef>(),
+            action: a => a.In(InvoiceChanges.Cancel, InvoiceHold.Hold),
+            resource: r => r.Is<Invoice>())
+        .When((p, r) => !r.Locked);
+}
+```
+The first policy becomes:
+```cedar
+permit (
+    principal is Identity::User,
+    action in [Billing::Action::"cancelInvoice", Billing::Action::"rerouteInvoice"],
+    resource is Billing::Invoice
+)
+when { context.MfaPresent };
+```
+- The list keeps the order as written. A repeated action stays at its first position, so `In(A, B, A)` is `[A, B]`.
+- Every argument is a declared action ([CEDAR012](../schema/diagnostics.md#cedar012) otherwise). A string literal, an array and a constant that is not marked `[CedarAction]` are `CEDAR012`.
+- `In()` without an argument is `CEDAR009`.
+- `c.X` needs every listed action to declare the same `Context` type, and `When<TContext>` names that type. If one action has no context or another one, the policy gets [CEDAR010](../schema/diagnostics.md#cedar010) with the names of the actions. Write that policy as raw Cedar text. A condition that never reads `c` has no such limit.
+- Action groups (`memberOf` on an action) and `action in Group` are not supported. Use raw Cedar text.
 ### Conditions
 
 | Expression | Cedar | Rule |
@@ -233,8 +295,8 @@ An attribute name that is not a plain identifier, or that is a Cedar keyword suc
 
 `c.Attr` is allowed when all three hold:
 
-1. the action scope is `a.Equals(<an action>)`,
-2. that action has a `Context` of its own or from its container, and
+1. the action scope is `a.Equals(<an action>)` or `a.In(<actions>)`,
+2. that action, or every action of the list, has a `Context` of its own or from its container, and all of them declare the same type, and
 3. the condition is written `When<TContext>` or `Unless<TContext>` with exactly that type.
 
 The type argument cannot be inferred from the lambda, so it is written out. A three-parameter condition that never reads `c` is fine. Otherwise the policy gets `CEDAR010` with the part that is missing in the message.
@@ -245,7 +307,7 @@ Everything outside the two tables is `CEDAR009`, and the message ends with the h
 
 - `decimal`, `datetime`, `duration`, `ipaddr` and other extension values as operands. Cedar compares them with methods, which the typed form does not write.
 - String methods, `like`, arithmetic, conditionals (`?:`), `is` patterns, `?.`, local variables, helper methods and lambdas inside a condition.
-- `action in [...]` and `action in Group`.
+- `action in Group` (action groups). A list of actions is `a.In(...)`.
 - Members of a primitive, a set or an extension value, such as `r.Total.Length` or `r.Tags.Count`.
 
 A policy that needs one of these is written as a `const string`. Raw and typed policies can sit in one class, and both go to the same manifest.

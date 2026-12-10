@@ -2,7 +2,7 @@
 title: "Merge Diagnostics"
 category: "merge"
 order: 37
-keywords: ["diagnostics", "CEDARM001", "CEDARM002", "CEDARM003", "CEDARM004", "CEDARM005", "CEDARM010", "CEDARM011", "CEDARM020", "CEDARM021", "CEDARM022", "CEDARM030", "CEDARM031", "CEDARM032", "CEDARM033", "CEDARM034", "CEDARM035", "CEDARM040", "CEDARM101", "errors"]
+keywords: ["diagnostics", "CEDARM001", "CEDARM002", "CEDARM003", "CEDARM004", "CEDARM005", "CEDARM010", "CEDARM011", "CEDARM020", "CEDARM021", "CEDARM022", "CEDARM030", "CEDARM031", "CEDARM032", "CEDARM033", "CEDARM034", "CEDARM035", "CEDARM040", "CEDARM101", "CEDARM102", "errors"]
 ---
 [Documentation](../README.md) > [Merge Tool](README.md) > Diagnostics
 # Merge Diagnostics
@@ -28,6 +28,7 @@ Every diagnostic has a severity, a message, the names of the sources involved an
 | [CEDARM035](#cedarm035) | error | Policy name is not accepted |
 | [CEDARM040](#cedarm040) | error | `cedar validate` failed |
 | [CEDARM101](#cedarm101) | warning | File was written for another assembly |
+| [CEDARM102](#cedarm102) | warning | Merged schema is near the size limit |
 ## CEDARM001
 **A file is not valid JSON.** The message names the file and the parser error. Comments, trailing commas and duplicate member names are invalid. The merge stops after the load stage and reports every file that failed.
 Fix: regenerate the file with a build. Do not edit the generated files by hand.
@@ -82,3 +83,7 @@ Fix: read the message. Typical causes are a policy that does not fit the schema 
 ## CEDARM101
 **File was written for another assembly.** The `assembly` member of an externals file or manifest differs from the stem of its file name. This is a warning and does not change the exit code. It usually means that someone renamed the file. The path is `/assembly`.
 Fix: restore the file name, or ignore the warning if the rename is intended. The check is skipped when the member is absent, and for a source that has no file name.
+## CEDARM102
+**Merged schema is near the size limit.** The compact UTF-8 size of the merged schema, the number that `CEDARM031` uses, is at or above `--schema-size-warning-percent` (default 80) of `--max-schema-bytes` and is not above the limit. This is a warning and does not change the exit code. The message holds the size in bytes, the share of the limit with one decimal, the limit and the threshold in bytes. It has no path and lists the sources of the schema. It is not reported together with `CEDARM031`, `0` turns it off, and a value of 100 never warns.
+
+Fix: reduce the schema, or plan for the limit before it fails. See [Profiles and Limits](profiles.md#verified-permissions-limits).

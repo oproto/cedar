@@ -31,6 +31,7 @@ internal static class Program
               --max-policy-bytes <n>  Profile limit, default 10000.
               --max-templates <n>     Profile limit, default 40.
               --max-policy-name-length <n>  Profile limit, default 145.
+              --schema-size-warning-percent <n>  Warn from this percent of the schema limit, 0 to 100, default 80, 0 turns it off.
               --cedar-validate        Run 'cedar validate' on the merged result.
               --cedar-path <file>     The Cedar CLI binary. Default: 'cedar' on PATH.
           -h, --help                  Show this text.
@@ -44,7 +45,7 @@ internal static class Program
             "sources": [{ "name": "billing", "path": "billing/bin/cedar" }],
             "exclude": ["**/obj/**"],
             "output": { "directory": "out", "putSchema": "out/put-schema.json" },
-            "limits": { "maxSchemaBytes": 100000, "maxNamespaces": 100, "maxPolicyBytes": 10000, "maxTemplates": 40, "maxPolicyNameLength": 145 },
+            "limits": { "maxSchemaBytes": 100000, "maxNamespaces": 100, "maxPolicyBytes": 10000, "maxTemplates": 40, "maxPolicyNameLength": 145, "schemaSizeWarningPercent": 80 },
             "cedar": { "validate": true } }
         See docs/merge/cli.md for the full reference.
 

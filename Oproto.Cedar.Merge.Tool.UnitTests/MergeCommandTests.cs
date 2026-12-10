@@ -118,6 +118,64 @@ public class MergeCommandTests
         File.Exists(Path.Combine(outDir, Names[0])).Should().BeTrue();
     }
 
+    private static int SchemaBytesOf(TempFolder temp, string fragments)
+    {
+        var probe = Tool.Run("merge", "-i", fragments, "--report-out", temp.Combine("probe.json"));
+        probe.ExitCode.Should().Be(0, probe.Error);
+        using var report = Tool.ReadReport(temp.Combine("probe.json"));
+        return report.RootElement.GetProperty("counts").GetProperty("schemaBytes").GetInt32();
+    }
+    [Fact]
+    public void SchemaSizeWarningIsReportedPrintedAndCounted()
+    {
+        using var temp = new TempFolder();
+        temp.WriteSource("fragments", "Billing");
+        var fragments = temp.Combine("fragments");
+        var size = SchemaBytesOf(temp, fragments);
+        var outDir = temp.Combine("out");
+        var result = Tool.Run("merge", "-i", fragments, "--output-dir", outDir, "--max-schema-bytes", size.ToString());
+        result.ExitCode.Should().Be(0, result.Error);
+        result.Error.Should().StartWith("warning CEDARM102: ");
+        result.Output.Should().Contain("warnings 1");
+        using var report = Tool.ReadReport(Path.Combine(outDir, Names[2]));
+        report.RootElement.GetProperty("diagnostics").EnumerateArray().Select(d => d.GetProperty("code").GetString()).Should().Equal("CEDARM102");
+        File.Exists(Path.Combine(outDir, Names[0])).Should().BeTrue();
+        var again = Tool.Run("merge", "-i", fragments, "--output-dir", temp.Combine("out2"), "--max-schema-bytes", size.ToString());
+        again.Error.Should().Be(result.Error);
+        again.Output.Should().Be(result.Output);
+    }
+    [Theory]
+    [InlineData("0")]
+    [InlineData("50")]
+    [InlineData("100")]
+    public void SchemaSizeWarningPercentIsAcceptedOnTheCommandLine(string percent)
+    {
+        using var temp = new TempFolder();
+        temp.WriteSource("fragments", "Billing");
+        var fragments = temp.Combine("fragments");
+        var size = SchemaBytesOf(temp, fragments);
+        var result = Tool.Run("merge", "-i", fragments, "--output-dir", temp.Combine("out"), "--max-schema-bytes", (size * 2 - 1).ToString(), "--schema-size-warning-percent", percent);
+        result.ExitCode.Should().Be(0, result.Error);
+        // size * 100 >= (2 * size - 1) * percent holds for 50 only.
+        result.Output.Should().Contain(percent == "50" ? "warnings 1" : "warnings 0");
+    }
+    [Fact]
+    public void SchemaSizeWarningPercentOfTheConfigIsUsedAndTheCommandLineWins()
+    {
+        using var temp = new TempFolder();
+        temp.WriteSource("fragments", "Billing");
+        var fragments = temp.Combine("fragments");
+        var size = SchemaBytesOf(temp, fragments);
+        var config = temp.Write("merge.json", "{\"limits\":{\"schemaSizeWarningPercent\":0}}");
+        var fromConfig = Tool.Run("merge", "-c", config, "-i", fragments, "--output-dir", temp.Combine("o1"), "--max-schema-bytes", size.ToString());
+        fromConfig.ExitCode.Should().Be(0, fromConfig.Error);
+        fromConfig.Output.Should().Contain("warnings 0");
+        var overridden = Tool.Run("merge", "-c", config, "-i", fragments, "--output-dir", temp.Combine("o2"), "--max-schema-bytes", size.ToString(), "--schema-size-warning-percent", "50");
+        overridden.Output.Should().Contain("warnings 1");
+        var configOn = temp.Write("on.json", "{\"limits\":{\"schemaSizeWarningPercent\":50}}");
+        var enabled = Tool.Run("merge", "-c", configOn, "-i", fragments, "--output-dir", temp.Combine("o3"), "--max-schema-bytes", size.ToString());
+        enabled.Output.Should().Contain("warnings 1");
+    }
     [Fact]
     public void ExcludeSkipsMatchingFiles()
     {
@@ -400,6 +458,10 @@ public class MergeCommandTests
     [InlineData("--max-templates", "many")]
     [InlineData("--max-policy-name-length", "long")]
     [InlineData("--max-policy-name-length", "-1")]
+    [InlineData("--schema-size-warning-percent", "101")]
+    [InlineData("--schema-size-warning-percent", "-1")]
+    [InlineData("--schema-size-warning-percent", "abc")]
+    [InlineData("--schema-size-warning-percent=")]
     [InlineData("--cedar-validate=yes")]
     [InlineData("positional")]
     [InlineData("--profile", "nope")]
@@ -434,6 +496,9 @@ public class MergeCommandTests
     [InlineData("{\"output\":{\"dir\":\"x\"}}", "output.dir")]
     [InlineData("{\"limits\":{\"maxTemplates\":-1}}", "limits.maxTemplates")]
     [InlineData("{\"limits\":{\"maxPolicyNameLength\":-1}}", "limits.maxPolicyNameLength")]
+    [InlineData("{\"limits\":{\"schemaSizeWarningPercent\":101}}", "limits.schemaSizeWarningPercent")]
+    [InlineData("{\"limits\":{\"schemaSizeWarningPercent\":\"x\"}}", "limits.schemaSizeWarningPercent")]
+    [InlineData("{\"limits\":{\"schemaSizeWarningPercent\":1.5}}", "limits.schemaSizeWarningPercent")]
     [InlineData("{\"limits\":{\"maxPolicyNameLength\":\"long\"}}", "limits.maxPolicyNameLength")]
     [InlineData("{\"sources\":[{\"name\":\"a\"}]}", "'name' and 'path'")]
     [InlineData("{\"cedar\":{\"validate\":\"yes\"}}", "cedar.validate")]

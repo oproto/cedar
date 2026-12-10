@@ -338,10 +338,11 @@ public static Policy P => Policy.Permit(
 | Shared fields | a base class of this project or of a referenced library with scalar, collection or enum properties | a generic base with marked properties, a library base property typed as a record, entity or stub |
 | Action | `[CedarAction] const string` or enum member in a `[CedarActions]` type | a `static readonly` field, a string literal in a policy |
 | Action defaults | `[CedarActions(Principal = typeof(Stub), Resource = typeof(Entity))]` | a plain class as principal |
+| Several types per action | `[CedarAction(Principals = new[] { typeof(A), typeof(B) })]`, a typed policy per resource type (`r.Is<T>()`) | `Principal` and `Principals` on one attribute (`CEDAR008`), `r.Any()` then an attribute |
 | Policy name | the member name, or `[CedarPolicy(Name = "...")]` | two policies with one name |
 | Typed policy | static property or method with an expression body that starts with `Policy.Permit` or `Policy.Forbid` | a block body, a helper call, an instance member |
-| Policy outside the typed form | a `const string` with raw Cedar text | `decimal`, `like`, `action in` in a typed condition |
-| Context in a condition | `.When<RequestContext>((p, r, c) => c.X)` with `a.Equals(<action with that Context>)` | `c.X` with `a.Any()` |
+| Policy outside the typed form | a `const string` with raw Cedar text | `decimal`, `like`, `action in Group` in a typed condition |
+| Context in a condition | `.When<RequestContext>((p, r, c) => c.X)` with `a.Equals(<action with that Context>)`, or `a.In(...)` of actions that share that Context | `c.X` with `a.Any()` |
 
 ## Common mistakes
 1. **No namespace**: a project with Cedar types needs `[assembly: CedarNamespace(...)]` (`CEDAR001`).
@@ -352,7 +353,7 @@ public static Policy P => Policy.Permit(
 6. **Duplicate names**: types and attributes need unique Cedar names (`CEDAR006`).
 7. **Empty nested type**: a class or struct used as an attribute type needs a `[CedarAttribute]` property or `[CedarRecord]` (`CEDAR007`).
 8. **Invalid action**: an action is a `const string` or an enum member with `[CedarAction]`, and its types are entities, stubs and `[CedarRecord]` types of the project (`CEDAR008`).
-9. **Unsupported typed policy**: string methods, `decimal`, arithmetic, `?:`, variables and `action in` need raw text (`CEDAR009`).
+9. **Unsupported typed policy**: string methods, `decimal`, arithmetic, `?:`, variables and `action in Group` need raw text (`CEDAR009`). Several actions are `a.In(A, B)`.
 10. **Unavailable attribute**: only `[CedarAttribute]` properties that the type declares or inherits from a base class (also of a referenced assembly), and `c.X` only for the named action's context (`CEDAR010`).
 11. **Wrong scope type**: `Is<T>`, `IsIn`, `In`, `Equals` and `Entity<T>` take an entity or a stub of the project (`CEDAR011`).
 12. **Undeclared action**: a policy names a `[CedarAction]` field, not a string literal (`CEDAR012`).

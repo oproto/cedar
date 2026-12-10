@@ -43,6 +43,11 @@ public class BuildTaskIntegrationTests
             [CedarPolicy(Name = "typed-read")]
             public static Policy Typed => Policy.Permit(p => p.Any(), a => a.Equals(WidgetActions.Read), r => r.Is<Widget>());
         }
+        public static class TypeNameUse
+        {
+            public const string WidgetType = Oproto.Cedar.Generated.CedarTypeNames.Entities.Widget;
+            public const string ActionType = Oproto.Cedar.Generated.CedarTypeNames.ActionType;
+        }
         """;
     private const string OnlyPolicySource = """
         using Oproto.Cedar;
@@ -336,6 +341,18 @@ public class BuildTaskIntegrationTests
                     resource: r => r.Is<Invoice>())
                 .When<RequestContext>((p, r, c) => p.Roles.Contains("approver") && p.Teams.Contains("finance") && c.MfaPresent)
                 .Unless((p, r) => r.Status == InvoiceStatus.Paid || (Policy.Has(r.Notes) && r.Notes == "hold"));
+            [CedarPolicy]
+            public static Policy ReadOrApprove => Policy.Permit(
+                principal: p => p.Is<UserRef>(),
+                action: a => a.In(InvoiceActions.Read, InvoiceActions.Approve),
+                resource: r => r.Is<Invoice>());
+        }
+        public static class TypeNameUse
+        {
+            public const string InvoiceType = Oproto.Cedar.Generated.CedarTypeNames.Entities.Invoice;
+            public const string UserType = Oproto.Cedar.Generated.CedarTypeNames.Entities.Identity_User;
+            public const string ContextType = Oproto.Cedar.Generated.CedarTypeNames.CommonTypes.RequestContext;
+            public const string ActionType = Oproto.Cedar.Generated.CedarTypeNames.ActionType;
         }
         """;
     [Fact]
@@ -380,6 +397,7 @@ public class BuildTaskIntegrationTests
         project.ReadFile(Path.Combine("bin", "cedar", SchemaFile)).Should().Contain("approveInvoice").And.Contain("MfaPresent");
         var policies = project.ReadFile(Path.Combine("bin", "cedar", PoliciesFile));
         policies.Should().Contain("ApproversNeedMfa").And.Contain("approver").And.Contain("finance");
+        policies.Should().Contain("ReadOrApprove").And.Contain("action in [Billing::Action::\\\"readInvoice\\\", Billing::Action::\\\"approveInvoice\\\"]");
         File.Exists(Path.Combine(project.BinCedar, ExternalsFile)).Should().BeTrue();
     }
 

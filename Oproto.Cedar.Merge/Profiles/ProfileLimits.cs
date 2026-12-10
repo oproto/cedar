@@ -22,4 +22,9 @@ public sealed record ProfileLimits
     /// <c>name/&lt;name&gt;</c>, so the default is 150 minus the 5 characters of the prefix.
     /// </summary>
     public int MaxPolicyNameLength { get; init; } = 145;
+    /// <summary>
+    /// The percentage of <see cref="MaxSchemaBytes"/> from which the profile warns (<c>CEDARM102</c>) that the merged
+    /// schema nears the limit. 0 disables the warning. A value of 100 or more never warns, because the error <c>CEDARM031</c> takes over above the limit.
+    /// </summary>
+    public int SchemaSizeWarningPercent { get; init; } = 80;
 }

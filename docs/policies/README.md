@@ -10,7 +10,7 @@ keywords: ["actions", "policies", "policy manifest", "cedarpolicies.json", "Poli
 
 Oproto.Cedar declares the actions of a project and its policies in code, next to the entities. The same source generator and build task as for the [Cedar schema](../schema/README.md) turn them into files. This page is the overview. The other pages cover the details:
 
-- [Actions](actions.md): the two declaration styles, defaults, context, and the generated constants
+- [Actions](actions.md): the two declaration styles, defaults, several principal and resource types, context, and the generated constants
 - [Policies](policies.md): raw Cedar text, templates, the typed form and the expressions it accepts
 
 ## What the build produces
@@ -19,6 +19,7 @@ Oproto.Cedar declares the actions of a project and its policies in code, next to
 |--------|---------|
 | `"actions"` in `<AssemblyName>.cedarschema.json` | One entry per declared action, with its `appliesTo` principal, resource and context types |
 | `Oproto.Cedar.Generated.CedarActionNames` | One `const string` per action, so code can name an action without a string literal. Only when the project declares actions. |
+| `Oproto.Cedar.Generated.CedarTypeNames.ActionType` | The qualified action type, for example `Billing::Action`. It is one of the constants of the generated type names, see [Generated type names](../schema/declaring-entities.md#generated-type-names). |
 | `CedarFragment.PoliciesJson` | The policy manifest as a `const string`. Only when the project declares policies. |
 | `<AssemblyName>.cedarpolicies.json` | The policy manifest, written by the build task to `bin/cedar/` |
 
@@ -75,7 +76,7 @@ The build task writes `<AssemblyName>.cedarpolicies.json` next to the two schema
 
 ## Errors suppress the output
 
-Any `CEDAR` error of the project, from the schema side or from actions and policies, stops the generator from emitting `CedarFragment` and `CedarActionNames`. A policy that cannot be translated therefore never leaves a partly valid set of files. The messages and fixes are on the [Diagnostics](../schema/diagnostics.md) page: `CEDAR008` to `CEDAR012` are the new ones, and `CEDAR006` also covers duplicate action names, action containers and policy names.
+Any `CEDAR` error of the project, from the schema side or from actions and policies, stops the generator from emitting `CedarFragment`, `CedarActionNames` and `CedarTypeNames`. A policy that cannot be translated therefore never leaves a partly valid set of files. The messages and fixes are on the [Diagnostics](../schema/diagnostics.md) page: `CEDAR008` to `CEDAR012` are the new ones, and `CEDAR006` also covers duplicate action names, action containers and policy names.
 
 A project that declares only actions or only policies still needs `[assembly: CedarNamespace(...)]` (`CEDAR001`). Its schema has an empty `entityTypes`.
 
@@ -84,4 +85,4 @@ A project that declares only actions or only policies still needs `[assembly: Ce
 - The typed form is translated from the syntax at build time. In an IDE, the text of a typed policy can stay stale when only another file changes (for example the namespace or the representation of an enum) until the next full build. Command-line builds are always fresh.
 - An action without a principal type or without a resource type is written with an empty array on that side. The Cedar CLI accepts it, and a manual run confirmed that Amazon Verified Permissions accepts it too: `put-schema` took an action with both arrays empty and an action with an empty `resourceTypes`. See [Verify with Verified Permissions](../merge/verify-with-verified-permissions.md).
 - Policy names are unique within a project. The merge tool merges policies by name across projects: identical declarations collapse into one, and the same name with different content is `CEDARM011`. See [Merge Rules](../merge/merge-rules.md#policies).
-- Deploying policies to Verified Permissions, `action in [...]`, action groups, policies linked to a template and a runtime `IsAuthorized` call are out of scope. See the [roadmap](../ROADMAP.md).
+- Deploying policies to Verified Permissions, action groups, policies linked to a template and a runtime `IsAuthorized` call are out of scope. See the [roadmap](../ROADMAP.md).

@@ -14,9 +14,13 @@ public class GoldenTests
         "actions-constants" => Sources.Actions,
         "actions-enum" => Sources.EnumActions,
         "actions-both" => Sources.BothActionStyles,
+        "actions-multi" => Sources.MultiTypeActions,
+        "typenames-keyword" => Sources.TypeNamesProject,
+        "typenames-only-stubs" => Sources.OnlyStubs,
         "policies-raw" => Sources.RawPolicies,
         "policies-typed" => Sources.TypedPolicies,
         "policies-example" => Sources.ExamplePolicies,
+        "policies-action-sets" => Sources.ActionSetPolicySamples,
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
@@ -27,6 +31,7 @@ public class GoldenTests
     [InlineData("actions-constants")]
     [InlineData("actions-enum")]
     [InlineData("actions-both")]
+    [InlineData("actions-multi")]
     [InlineData("policies-raw")]
     [InlineData("policies-typed")]
     public void Output_MatchesTheGoldenFiles(string name)
@@ -43,6 +48,7 @@ public class GoldenTests
     [InlineData("actions-constants")]
     [InlineData("actions-enum")]
     [InlineData("actions-both")]
+    [InlineData("actions-multi")]
     [InlineData("policies-typed")]
     public void ActionNames_MatchTheGoldenFiles(string name)
     {
@@ -55,9 +61,23 @@ public class GoldenTests
     }
 
     [Theory]
+    [InlineData("invoice")]
+    [InlineData("stub-with-shape")]
+    [InlineData("typenames-keyword")]
+    [InlineData("typenames-only-stubs")]
+    public void TypeNames_MatchTheGoldenFiles(string name)
+    {
+        var run = GeneratorHarness.Run(SourceFor(name));
+        run.Diagnostics.Should().BeEmpty();
+        run.CompilationErrors.Should().BeEmpty();
+        run.TypeNamesSource.Should().NotBeNull();
+        GoldenFiles.Normalize(run.TypeNamesSource!).Should().Be(GoldenFiles.Read(name + ".cedartypenames.cs.txt"));
+    }
+    [Theory]
     [InlineData("policies-raw")]
     [InlineData("policies-typed")]
     [InlineData("policies-example")]
+    [InlineData("policies-action-sets")]
     public void PolicyManifest_MatchesTheGoldenFiles(string name)
     {
         var run = GeneratorHarness.Run(SourceFor(name));
@@ -94,6 +114,8 @@ public class GoldenTests
         run.PoliciesJson.Should().Be(GoldenFiles.Read("example.cedarpolicies.json"));
         run.ActionNamesSource.Should().NotBeNull();
         GoldenFiles.Normalize(run.ActionNamesSource!).Should().Be(GoldenFiles.Read("example.cedaractionnames.cs.txt"));
+        run.TypeNamesSource.Should().NotBeNull();
+        GoldenFiles.Normalize(run.TypeNamesSource!).Should().Be(GoldenFiles.Read("example.cedartypenames.cs.txt"));
     }
 
     [Theory]
@@ -109,6 +131,8 @@ public class GoldenTests
     [InlineData("actions-enum.cedarexternals.json")]
     [InlineData("actions-both.cedarschema.json")]
     [InlineData("actions-both.cedarexternals.json")]
+    [InlineData("actions-multi.cedarschema.json")]
+    [InlineData("actions-multi.cedarexternals.json")]
     [InlineData("policies-raw.cedarschema.json")]
     [InlineData("policies-raw.cedarexternals.json")]
     [InlineData("policies-raw.cedarpolicies.json")]

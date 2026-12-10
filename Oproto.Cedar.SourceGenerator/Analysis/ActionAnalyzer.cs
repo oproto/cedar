@@ -44,8 +44,8 @@ internal static class ActionAnalyzer
                 name,
                 type.Name,
                 field.Name,
-                own.Principal ?? defaults.Principal,
-                own.Resource ?? defaults.Resource,
+                own.Principals.Length > 0 ? own.Principals : defaults.Principals,
+                own.Resources.Length > 0 ? own.Resources : defaults.Resources,
                 own.Context ?? defaults.Context,
                 location));
         }
@@ -115,18 +115,19 @@ internal static class ActionAnalyzer
     }
     private readonly struct ActionTypes
     {
-        public ActionTypes(EntityRefExpr? principal, EntityRefExpr? resource, CommonRefExpr? context)
+        public ActionTypes(EquatableArray<EntityRefExpr> principals, EquatableArray<EntityRefExpr> resources, CommonRefExpr? context)
         {
-            Principal = principal;
-            Resource = resource;
+            Principals = principals;
+            Resources = resources;
             Context = context;
         }
-        public EntityRefExpr? Principal { get; }
-        public EntityRefExpr? Resource { get; }
+        public EquatableArray<EntityRefExpr> Principals { get; }
+        public EquatableArray<EntityRefExpr> Resources { get; }
         public CommonRefExpr? Context { get; }
     }
-    // Principal, Resource and Context of [CedarActions] or [CedarAction]. A value that is missing or null declares nothing.
-    // A value that is not valid is reported on the attribute argument, once per attribute, with the given subject.
+    // Principal, Principals, Resource, Resources and Context of [CedarActions] or [CedarAction]. A value that is missing or null
+    // declares nothing. A value that is not valid is reported on the attribute argument, once per attribute, with the given
+    // subject. The singular and the plural of one side are mutually exclusive, and the lists are distinct.
     private static ActionTypes ReadTypes(
         AttributeData attribute,
         string subject,
@@ -134,12 +135,52 @@ internal static class ActionAnalyzer
         List<DiagnosticInfo> diagnostics,
         CancellationToken cancellationToken)
     {
-        EntityRefExpr? principal = null;
-        EntityRefExpr? resource = null;
+        var principals = new List<EntityRefExpr>();
+        var resources = new List<EntityRefExpr>();
+        var principalSingularSet = false;
+        var resourceSingularSet = false;
+        string? principalsArgument = null;
+        string? resourcesArgument = null;
         CommonRefExpr? common = null;
         foreach (var argument in attribute.NamedArguments)
         {
             var key = argument.Key;
+            if (key == CedarNames.PrincipalsArgument || key == CedarNames.ResourcesArgument)
+            {
+                // An array that is missing or null declares nothing. An empty array is set and declares nothing.
+                if (argument.Value.Kind != TypedConstantKind.Array || argument.Value.IsNull)
+                {
+                    continue;
+                }
+                var isPrincipals = key == CedarNames.PrincipalsArgument;
+                var target = isPrincipals ? principals : resources;
+                if (isPrincipals)
+                {
+                    principalsArgument = key;
+                }
+                else
+                {
+                    resourcesArgument = key;
+                }
+                foreach (var element in argument.Value.Values)
+                {
+                    // typeof(Missing) is a compiler error already, and a null element declares nothing.
+                    if (element.Kind != TypedConstantKind.Type || element.Value is not ITypeSymbol elementType || elementType.TypeKind == TypeKind.Error)
+                    {
+                        continue;
+                    }
+                    var entity = ResolveEntity(elementType, assembly);
+                    if (entity is null)
+                    {
+                        diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidAction, ArgumentLocation(attribute, key, cancellationToken), subject, NotEntity(elementType, isPrincipals ? CedarNames.PrincipalArgument : CedarNames.ResourceArgument)));
+                    }
+                    else if (!target.Contains(entity))
+                    {
+                        target.Add(entity);
+                    }
+                }
+                continue;
+            }
             if (key != CedarNames.PrincipalArgument && key != CedarNames.ResourceArgument && key != CedarNames.ContextArgument)
             {
                 continue;
@@ -149,7 +190,7 @@ internal static class ActionAnalyzer
             {
                 continue;
             }
-            string? reason = null;
+            string? reason;
             if (key == CedarNames.ContextArgument)
             {
                 common = ResolveRecord(type, assembly);
@@ -158,14 +199,19 @@ internal static class ActionAnalyzer
             else
             {
                 var entity = ResolveEntity(type, assembly);
-                reason = entity is null ? "'" + TypeMapper.Display(type) + "' is not a [CedarEntity] or [CedarExternal] type of this project, so it cannot be the " + key.ToLowerInvariant() + " type" : null;
-                if (key == CedarNames.PrincipalArgument)
+                reason = entity is null ? NotEntity(type, key) : null;
+                var isPrincipal = key == CedarNames.PrincipalArgument;
+                if (isPrincipal)
                 {
-                    principal = entity;
+                    principalSingularSet = true;
                 }
                 else
                 {
-                    resource = entity;
+                    resourceSingularSet = true;
+                }
+                if (entity is not null && !(isPrincipal ? principals : resources).Contains(entity))
+                {
+                    (isPrincipal ? principals : resources).Add(entity);
                 }
             }
             if (reason is not null)
@@ -173,8 +219,18 @@ internal static class ActionAnalyzer
                 diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidAction, ArgumentLocation(attribute, key, cancellationToken), subject, reason));
             }
         }
-        return new ActionTypes(principal, resource, common);
+        if (principalSingularSet && principalsArgument is not null)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidAction, ArgumentLocation(attribute, principalsArgument, cancellationToken), subject, "Principal and Principals cannot both be set. Use Principals for several types."));
+        }
+        if (resourceSingularSet && resourcesArgument is not null)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidAction, ArgumentLocation(attribute, resourcesArgument, cancellationToken), subject, "Resource and Resources cannot both be set. Use Resources for several types."));
+        }
+        return new ActionTypes(principals.ToEquatableArray(), resources.ToEquatableArray(), common);
     }
+    private static string NotEntity(ITypeSymbol type, string side) =>
+        "'" + TypeMapper.Display(type) + "' is not a [CedarEntity] or [CedarExternal] type of this project, so it cannot be the " + side.ToLowerInvariant() + " type";
     internal static bool IsLocal(ITypeSymbol type, IAssemblySymbol assembly) =>
         type is INamedTypeSymbol && SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, assembly);
     /// <summary>The entity reference for a <c>[CedarEntity]</c> or <c>[CedarExternal]</c> type of this project, or null for any other type.</summary>

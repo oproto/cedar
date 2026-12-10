@@ -185,7 +185,7 @@ public class Invoice { }
 ```
 
 ## CEDAR006
-**Cedar name is declared more than once.** Entities, records and stubs share one name space per project, and the names are fully qualified. Action names, the types that carry `[CedarActions]` and policy names are three more name spaces, and the message names the kind: "Action name", "Action container name" and "Policy name". A policy may have the name of a type or an action. Policy names are compared with ordinal comparison, so `Read` and `read` are different. The first declaration by file path and position is the original, and every later one is reported on its type identifier. The same check applies to the attributes of one type, by resolved name (`Name`, or the property name), reported on the property. The attributes that the type inherits from its base classes count too: a property of the derived type that has the name of a base class attribute is reported, with the base class in the message. This happens for a property that hides another with `new`, and for a `Name` that repeats an inherited name. Nested types use their simple name, so `A.Item` and `B.Item` collide.
+**Cedar name is declared more than once.** Entities, records and stubs share one name space per project, and the names are fully qualified. Action names, the types that carry `[CedarActions]`, policy names and the constants of the generated `CedarTypeNames` are more name spaces, and the message names the kind: "Action name", "Action container name", "Policy name", "Entity type constant name" and "Common type constant name". The constant of a stub is its name with `::` replaced by `_`, so `A::B_C` and `A_B::C` collide, and so do a stub `Identity::User` and a local entity `Identity_User`. A constant cannot have the name of its nested class: an entity or stub named `Entities` and a record named `CommonTypes` are reported with "(a constant cannot have the name of its class)". A policy may have the name of a type or an action. Policy names are compared with ordinal comparison, so `Read` and `read` are different. The first declaration by file path and position is the original, and every later one is reported on its type identifier. The same check applies to the attributes of one type, by resolved name (`Name`, or the property name), reported on the property. The attributes that the type inherits from its base classes count too: a property of the derived type that has the name of a base class attribute is reported, with the base class in the message. This happens for a property that hides another with `new`, and for a `Name` that repeats an inherited name. Nested types use their simple name, so `A.Item` and `B.Item` collide.
 
 ```csharp skip
 using Oproto.Cedar;
@@ -291,7 +291,8 @@ public class Invoice
 **Action declaration is not valid.** The message starts with the action name (`Action 'readInvoice': ...`) and says what is wrong:
 
 - A `[CedarAction]` field of a `[CedarActions]` type is not a `const string` (or an enum member), or its value is empty. Reported on the field.
-- `Principal` or `Resource` names a type that is not a `[CedarEntity]` or `[CedarExternal]` type of this project. Reported on the argument. A type of another assembly counts as not of this project.
+- `Principal`, `Principals`, `Resource` or `Resources` names a type that is not a `[CedarEntity]` or `[CedarExternal]` type of this project, or an element of the array is not. Reported on the argument. A type of another assembly counts as not of this project.
+- `Principal` and `Principals` (or `Resource` and `Resources`) are both set on one attribute: "Principal and Principals cannot both be set. Use Principals for several types." Reported on the plural argument.
 - `Context` names a type that is not a `[CedarRecord]` of this project. Reported on the argument.
 
 A bad default of `[CedarActions]` is reported once for the container, with the container name in the message, and not once per action.
@@ -342,6 +343,7 @@ public static class InvoiceActions
 
 - A member that is not a policy: a `static readonly string`, an instance member, a getter with a block, a block-bodied method, a field of type `Policy`. A policy is a `const string` field, or a static property or method that returns `Policy`.
 - Empty policy text, or an empty `Name`.
+- An action set without an action: `a.In()`.
 - A typed policy whose chain does not start with `Policy.Permit` or `Policy.Forbid`, a scope that is not one call on its own parameter, and any expression outside the [allowed set](../policies/policies.md#conditions): string methods, arithmetic, `decimal` and other extension values, `?:`, local variables, an enum without `[CedarEnum]`.
 
 A typed policy reports its first problem only, on the offending expression.
@@ -404,7 +406,7 @@ public static class InvoicePolicies
 - The type itself belongs to another assembly. The Cedar attributes of types of referenced assemblies are not read, except for the properties that a base class of another assembly gives to a type of this project.
 - The property is marked in a base class of another assembly that the generator cannot read, for example a generic base class. [CEDAR013](#cedar013) is reported on the type as well.
 - The property has no Cedar type. The error on its declaration (`CEDAR002`) comes first.
-- `c.X` is read and the action scope is not `a.Equals(<an action with a Context>)`, or the type argument of `When<TContext>` is not the context of that action.
+- `c.X` is read and the action scope is not `a.Equals(<an action with a Context>)` or `a.In(<actions with one shared Context>)`, or the type argument of `When<TContext>` is not the context of that action. For `a.In(...)` with several actions, every action must declare that context type. The message names the actions and says to write the policy as raw text.
 
 Reported on the member access that failed.
 
@@ -526,7 +528,7 @@ public static class InvoicePolicies
 ```
 
 ## CEDAR012
-**Action is not declared.** The action scope of a typed policy is not a field marked `[CedarAction]` of a type marked `[CedarActions]` (or an enum member of such a type). A string literal, a field of an ordinary class, a `[CedarAction]` field outside a `[CedarActions]` type and a constant of another assembly are not actions. Reported on the argument.
+**Action is not declared.** The action scope of a typed policy is not a field marked `[CedarAction]` of a type marked `[CedarActions]` (or an enum member of such a type). A string literal, a field of an ordinary class, a `[CedarAction]` field outside a `[CedarActions]` type and a constant of another assembly are not actions. In `a.In(...)` every argument is checked, and an array argument is not an action either. Reported on the argument.
 
 ```csharp skip
 using Oproto.Cedar;

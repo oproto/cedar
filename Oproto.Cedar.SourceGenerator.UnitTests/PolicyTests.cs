@@ -496,6 +496,46 @@ public class PolicyTests
         Manifest(run).Single().Statement.Should().Contain("when { context.Why == \"done\" }");
     }
 
+    private const string ActionSetTypes = """
+        [CedarEntity] public class Doc { }
+        [CedarRecord] public class Reason { [CedarAttribute] public string Why { get; set; } = ""; }
+        [CedarActions(Resource = typeof(Doc), Context = typeof(Reason))]
+        public static class DocActions
+        {
+            [CedarAction] public const string Open = "open";
+            [CedarAction] public const string Close = "close";
+            [CedarAction] public const string Archive = "archive";
+        }
+        [CedarActions(Resource = typeof(Doc))] public enum DocAction { [CedarAction] Print, [CedarAction] Share }
+        """;
+    [Theory]
+    [InlineData("DocActions.Open, DocActions.Close", "[T::Action::\"open\", T::Action::\"close\"]")]
+    [InlineData("DocAction.Share, DocAction.Print", "[T::Action::\"Share\", T::Action::\"Print\"]")]
+    [InlineData("DocActions.Close, DocAction.Print, DocActions.Open", "[T::Action::\"close\", T::Action::\"Print\", T::Action::\"open\"]")]
+    [InlineData("DocActions.Open", "[T::Action::\"open\"]")]
+    [InlineData("DocActions.Close, DocActions.Open, DocActions.Close, DocActions.Open", "[T::Action::\"close\", T::Action::\"open\"]")]
+    [InlineData("(DocActions.Open), DocActions.Close", "[T::Action::\"open\", T::Action::\"close\"]")]
+    public void AnActionSet_IsWrittenAsOneListInTheOrderWritten_WithRepeatedActionsCollapsed(string arguments, string list)
+    {
+        var run = GeneratorHarness.Run(Sources.Bare(ActionSetTypes + "\npublic static class Policies\n{\n"
+            + "[CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: a => a.In(" + arguments + "), resource: r => r.Is<Doc>());\n}"));
+        run.Diagnostics.Should().BeEmpty();
+        run.CompilationErrors.Should().BeEmpty();
+        Manifest(run).Single().Statement.Should().Be("permit (\n    principal,\n    action in " + list + ",\n    resource is T::Doc\n);");
+    }
+    [Fact]
+    public void AnActionSet_CanReadTheContext_WhenEveryActionDeclaresIt()
+    {
+        var run = GeneratorHarness.Run(Sources.Bare(ActionSetTypes + """
+            public static class Policies
+            {
+                [CedarPolicy] public static Policy P => Policy.Permit(principal: p => p.Any(), action: a => a.In(DocActions.Open, DocActions.Close, DocActions.Archive), resource: r => r.Is<Doc>())
+                    .When<Reason>((p, r, c) => c.Why == "done");
+            }
+            """));
+        run.Diagnostics.Should().BeEmpty();
+        Manifest(run).Single().Statement.Should().Contain("action in [T::Action::\"open\", T::Action::\"close\", T::Action::\"archive\"]").And.EndWith("\nwhen { context.Why == \"done\" };");
+    }
     [Fact]
     public void TheMembersOfPolicy_CanBeUsedWithoutThePolicyPrefix_AndThroughAnAlias()
     {
@@ -635,5 +675,50 @@ public class PolicyTests
 
             run.GeneratorException.Should().BeNull();
         }
+    }
+    // ---- an action with several resource types -----------------------------------------------------------------
+    private const string MultiResourceTypes = """
+        [CedarExternal("Identity::User")] public sealed class UserRef { }
+        [CedarEnum(CedarEnumRepresentation.String)] public enum State { Open, Closed }
+        [CedarEntity] public class Invoice { [CedarAttribute] public State Status { get; set; } }
+        [CedarEntity] public class Receipt { [CedarAttribute] public State Status { get; set; } [CedarAttribute] public string Memo { get; set; } = ""; }
+        [CedarActions(Principals = new[] { typeof(UserRef) }, Resources = new[] { typeof(Invoice), typeof(Receipt) })]
+        public static class Acts { [CedarAction] public const string View = "view"; }
+        """;
+    [Fact]
+    public void ATypedPolicyOverAnActionWithSeveralResourceTypes_ReadsTheAttributesOfTheTypeThatItsScopeNames()
+    {
+        var run = GeneratorHarness.Run(Sources.Bare(MultiResourceTypes + """
+            public static class Policies
+            {
+                [CedarPolicy] public static Policy OpenInvoices => Policy.Permit(principal: p => p.Is<UserRef>(), action: a => a.Equals(Acts.View), resource: r => r.Is<Invoice>())
+                    .When((p, r) => r.Status == State.Open);
+                [CedarPolicy] public static Policy MemoReceipts => Policy.Permit(principal: p => p.Is<UserRef>(), action: a => a.Equals(Acts.View), resource: r => r.Is<Receipt>())
+                    .When((p, r) => r.Memo == "x");
+            }
+            """, "T"));
+        run.Diagnostics.Select(d => d.ToString()).Should().BeEmpty();
+        run.CompilationErrors.Should().BeEmpty();
+        var manifest = Manifest(run);
+        manifest.Single(e => e.Name == "OpenInvoices").Statement.Should().Be(
+            "permit (\n    principal is Identity::User,\n    action == T::Action::\"view\",\n    resource is T::Invoice\n)\nwhen { resource.Status == \"Open\" };");
+        manifest.Single(e => e.Name == "MemoReceipts").Statement.Should().Be(
+            "permit (\n    principal is Identity::User,\n    action == T::Action::\"view\",\n    resource is T::Receipt\n)\nwhen { resource.Memo == \"x\" };");
+        using var schema = JsonDocument.Parse(run.SchemaJson!);
+        schema.RootElement.GetProperty("T").GetProperty("actions").GetProperty("view").GetProperty("appliesTo")
+            .GetProperty("resourceTypes").EnumerateArray().Select(e => e.GetString()).Should().Equal("T::Invoice", "T::Receipt");
+    }
+    [Fact]
+    public void ATypedPolicyWithAnUnnarrowedResource_CannotReadAnAttribute()
+    {
+        var run = GeneratorHarness.Run(Sources.Bare(MultiResourceTypes + """
+            public static class Policies
+            {
+                [CedarPolicy] public static Policy Any => Policy.Permit(principal: p => p.Is<UserRef>(), action: a => a.Equals(Acts.View), resource: r => r.Any())
+                    .When((p, r) => r.Status == State.Open);
+            }
+            """, "T"));
+        // r.Any() types the resource as object, so the C# compiler rejects the attribute before the generator reads the lambda.
+        run.CompilationErrors.Select(d => d.Id).Should().Contain("CS1061");
     }
 }

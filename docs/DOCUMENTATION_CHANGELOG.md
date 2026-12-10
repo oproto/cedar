@@ -46,6 +46,27 @@ Each entry follows this structure:
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-09]
+### Newly Documented: schema size warning `CEDARM102`
+**Affected pages:** `docs/merge/profiles.md`, `docs/merge/cli.md`, `docs/merge/diagnostics.md`, `docs/merge/library.md`, `docs/merge/README.md`, `docs/INDEX.md`, `.kiro/steering/cedar.md`
+- The merge tool warns (`CEDARM102`) when the compact merged schema is at or above a percentage of the schema size limit and not above it. The default is 80, set with `--schema-size-warning-percent`, `limits.schemaSizeWarningPercent` or `ProfileLimits.SchemaSizeWarningPercent`. `0` turns it off and `100` never warns. It is not reported together with `CEDARM031`.
+### Newly Documented: action sets in typed policies (`a.In(...)`)
+**Affected pages:** `docs/policies/policies.md`, `docs/policies/actions.md`, `docs/policies/README.md`, `docs/schema/diagnostics.md`, `docs/ROADMAP.md`, `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md`
+- `a.In(A, B)` in the action scope covers several actions with one policy and is written `action in [Ns::Action::"a", Ns::Action::"b"]`. The arguments are `[CedarAction]` constants, enum members or both, in the order written. A repeated action counts once. `In()` is `CEDAR009`, and an argument that is not a declared action is `CEDAR012`.
+- `When<TContext>` can read `c.X` over an action set only when every action declares that same context type. Otherwise the policy gets `CEDAR010` and is written as raw text.
+### Corrected Behavior: `action in [...]` is no longer raw text only
+**Affected pages:** `docs/policies/policies.md`, `docs/policies/actions.md`, `docs/policies/README.md`, `docs/ROADMAP.md`, `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md`, `docs/schema/diagnostics.md`
+- The pages listed `action in [...]` with the constructs that need raw Cedar text. A list of actions is `a.In(...)` in the typed form. Only `action in Group` (action groups) still needs raw text.
+### Newly Documented: several principal and resource types per action (`Principals`, `Resources`)
+**Affected pages:** `docs/policies/actions.md`, `docs/policies/policies.md`, `docs/policies/README.md`, `docs/schema/diagnostics.md`, `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md`
+- `[CedarActions]` and `[CedarAction]` take `Principals` and `Resources` (`Type[]`) for an action that applies to several principal or resource types. The schema lists them sorted and distinct. A value on the action replaces the container default for that side, and an empty or `null` array declares nothing.
+- The singular and the plural property of one side on one attribute are `CEDAR008`, and so is an array element that is not an entity or stub of the project.
+- A typed policy reads only the attributes of the type that its scope names (`r.Is<T>()`). For an attribute that exists on only some of the types, write one policy per type or raw text. A raw policy that reads such an attribute on an unconstrained `resource` fails `cedar validate` (Cedar CLI 4.15.0, exit code 3).
+### Newly Documented: `CedarTypeNames` (generated constants for qualified type names)
+**Affected pages:** `docs/schema/declaring-entities.md`, `docs/schema/README.md`, `docs/schema/external-references.md`, `docs/schema/diagnostics.md`, `docs/policies/README.md`, `docs/INDEX.md`, `.kiro/steering/cedar.md`
+- The generator emits `Oproto.Cedar.Generated.CedarTypeNames`, an `internal static class` with a nested `Entities` (every entity and stub), a nested `CommonTypes` (every record) and `ActionType` (`<namespace>::Action`). Each constant is the qualified Cedar name, so code does not repeat it as a string literal.
+- The member of an entity or record is the C# simple name. The member of a stub is its declared name with `::` replaced by `_` (`Identity::User` is `Entities.Identity_User`).
+- It is emitted when the project has an entity, record or stub and no `CEDAR` error. A name collision in a nested class, or a member named like its class, is `CEDAR006` ("Entity type constant name", "Common type constant name").
 ## [2026-12-04]
 
 ### Corrected Behavior: supported .NET versions (`net8.0` is transitional)

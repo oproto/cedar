@@ -2,7 +2,7 @@
 title: "Declaring Entities"
 category: "schema"
 order: 11
-keywords: ["CedarNamespace", "CedarEntity", "CedarAttribute", "CedarEnum", "CedarRecord", "From", "opt-in", "base class", "inheritance"]
+keywords: ["CedarTypeNames", "CedarNamespace", "CedarEntity", "CedarAttribute", "CedarEnum", "CedarRecord", "From", "opt-in", "base class", "inheritance"]
 ---
 [Documentation](../README.md) > [Cedar Schema](README.md) > Declaring Entities
 # Declaring Entities
@@ -195,6 +195,37 @@ public class Invoice
 
 If a type carries several Cedar attributes, it is resolved as an entity first, then as a stub, then as a record.
 
+## Generated type names
+The generator also emits `Oproto.Cedar.Generated.CedarTypeNames`, an `internal static class`, so that code can name a type without a string literal, for example when it builds an authorization request. It has one nested class for the entity types, one for the common types and one constant for the action type.
+```csharp
+using Oproto.Cedar;
+using Oproto.Cedar.Generated;
+[assembly: CedarNamespace("Billing")]
+[CedarExternal("Identity::User")]
+public sealed class UserRef { }
+[CedarEntity]
+public class Invoice
+{
+    [CedarAttribute] public BillingAddress BillTo { get; set; } = new();
+}
+[CedarRecord]
+public class BillingAddress
+{
+    [CedarAttribute] public string City { get; set; } = "";
+}
+public static class CedarTypes
+{
+    public const string InvoiceType = CedarTypeNames.Entities.Invoice;               // "Billing::Invoice"
+    public const string UserType = CedarTypeNames.Entities.Identity_User;            // "Identity::User"
+    public const string AddressType = CedarTypeNames.CommonTypes.BillingAddress;     // "Billing::BillingAddress"
+    public const string ActionType = CedarTypeNames.ActionType;                      // "Billing::Action"
+}
+```
+- `Entities` has one constant for every `[CedarEntity]` and every `[CedarExternal]` stub. `CommonTypes` has one for every `[CedarRecord]`. `ActionType` is the qualified action type, the namespace followed by `::Action`, which is the prefix of an action UID such as `Billing::Action::"readInvoice"`.
+- The member of a `[CedarEntity]` or `[CedarRecord]` is the C# simple name. The member of a stub is its declared name with `::` replaced by `_`, so `Identity::User` is `Identity_User`. A stub and a local type can therefore share a last segment.
+- Members are sorted by name (ordinal). A name that is a C# keyword gets an `@` prefix.
+- `Entities` is written only when the project has an entity or a stub, and `CommonTypes` only when it has a record. A stub whose name is not a qualified Cedar name has no constant. The file is emitted when the project has at least one entity, record or stub and no `CEDAR` error. A project with only actions or only policies does not get it.
+- Two constants with one name in a nested class, or a constant named like its class (an entity named `Entities`, a record named `CommonTypes`), is [CEDAR006](diagnostics.md#cedar006) ("Entity type constant name" or "Common type constant name"). The nested classes are `Entities` and `CommonTypes`, so an entity named `CommonTypes` or a record named `Entities` is valid.
 ## Related
 - [Type Mapping](type-mapping.md)
 - [External References](external-references.md), for `MemberOf`

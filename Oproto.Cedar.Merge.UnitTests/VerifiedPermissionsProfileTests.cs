@@ -54,6 +54,93 @@ public class VerifiedPermissionsProfileTests
         Run(profile, Source("a", PaddedSchema(0))).Single(MergeCodes.SchemaTooLarge);
     }
 
+    private static MergeResult RunAtSize(int size, int limit, int? percent = null)
+    {
+        var padding = size - SchemaBytesWithPadding(0);
+        var limits = percent == null
+            ? new ProfileLimits { MaxSchemaBytes = limit }
+            : new ProfileLimits { MaxSchemaBytes = limit, SchemaSizeWarningPercent = percent.Value };
+        var result = Run(TargetProfiles.VerifiedPermissions(limits), Source("a", PaddedSchema(padding)));
+        result.Report.Counts.SchemaBytes.Should().Be(size);
+        return result;
+    }
+    private static bool Warns(MergeResult result) => result.Diagnostics.Any(d => d.Code == MergeCodes.SchemaSizeWarning);
+    [Fact]
+    public void SchemaSizeWarningDefaultIsEightyPercent()
+    {
+        ProfileLimits.Default.SchemaSizeWarningPercent.Should().Be(80);
+        MergeCodes.SchemaSizeWarning.Should().Be("CEDARM102");
+    }
+    [Fact]
+    public void SchemaSizeWarningStartsAtTheThresholdAndNotBefore()
+    {
+        Warns(RunAtSize(79999, 100000)).Should().BeFalse();
+        var atThreshold = RunAtSize(80000, 100000);
+        atThreshold.ShouldSucceed();
+        var warning = atThreshold.Diagnostics.Single(d => d.Code == MergeCodes.SchemaSizeWarning);
+        warning.Severity.Should().Be(MergeSeverity.Warning);
+        warning.Message.Should().Be("The merged schema is 80000 bytes without whitespace, 80.0% of the limit of 100000 bytes. The warning starts at 80% (80000 bytes).");
+        warning.Sources.Should().Equal("a");
+        atThreshold.Report.Counts.Warnings.Should().Be(1);
+        atThreshold.Report.Counts.Errors.Should().Be(0);
+        Warns(RunAtSize(90000, 100000)).Should().BeTrue();
+    }
+    [Fact]
+    public void SchemaSizeWarningAtExactlyTheLimitWarnsWithoutAnError()
+    {
+        var result = RunAtSize(100000, 100000);
+        result.ShouldSucceed();
+        result.Diagnostics.Single(d => d.Code == MergeCodes.SchemaSizeWarning).Message.Should().Contain("100.0%");
+    }
+    [Fact]
+    public void SchemaSizeWarningAndTheErrorAreExclusive()
+    {
+        var result = RunAtSize(100001, 100000);
+        result.Single(MergeCodes.SchemaTooLarge);
+        Warns(result).Should().BeFalse();
+        result.Report.Counts.Warnings.Should().Be(0);
+    }
+    [Fact]
+    public void SchemaSizeWarningPercentZeroDisablesIt()
+    {
+        Warns(RunAtSize(100000, 100000, 0)).Should().BeFalse();
+        Warns(RunAtSize(99999, 100000, 0)).Should().BeFalse();
+    }
+    [Fact]
+    public void SchemaSizeWarningPercentHundredNeverWarns()
+    {
+        Warns(RunAtSize(99999, 100000, 100)).Should().BeFalse();
+        Warns(RunAtSize(100000, 100000, 100)).Should().BeFalse();
+        Warns(RunAtSize(100001, 100000, 100)).Should().BeFalse();
+    }
+    [Fact]
+    public void SchemaSizeWarningThresholdFollowsTheConfiguredLimit()
+    {
+        var size = SchemaBytesWithPadding(0) + 100;
+        Warns(RunAtSize(size, size * 2)).Should().BeFalse();
+        Warns(RunAtSize(size, size * 5 / 4)).Should().BeTrue();
+        Warns(RunAtSize(size, size * 5 / 4 + 1)).Should().BeFalse();
+        RunAtSize(size, size * 5 / 4).Diagnostics.Single(d => d.Code == MergeCodes.SchemaSizeWarning).Message.Should().Contain("The warning starts at 80% (" + size + " bytes).");
+    }
+    [Fact]
+    public void SchemaSizeWarningThresholdRoundsUp()
+    {
+        var size = SchemaBytesWithPadding(0) + 100;
+        var limit = size + 1;
+        var result = RunAtSize(size, limit, 100);
+        Warns(result).Should().BeFalse();
+        var custom = RunAtSize(size, 3 * size / 2, 66);
+        Warns(custom).Should().BeTrue();
+    }
+    [Fact]
+    public void SchemaSizeWarningIsDeterministic()
+    {
+        var first = RunAtSize(85000, 100000);
+        var second = RunAtSize(85000, 100000);
+        first.Diagnostics.Select(d => (d.Code, d.Message)).Should().Equal(second.Diagnostics.Select(d => (d.Code, d.Message)));
+        first.Report.ToJson().Should().Be(second.Report.ToJson());
+        first.Report.ToJson().Should().Contain("CEDARM102").And.Contain("\"warnings\": 1");
+    }
     [Fact]
     public void HundredNamespacesPassAndHundredAndOneFail()
     {

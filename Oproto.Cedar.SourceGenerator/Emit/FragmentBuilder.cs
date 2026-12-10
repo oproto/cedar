@@ -62,6 +62,7 @@ internal static class FragmentBuilder
 
         CheckDuplicateNames(all, ns, diagnostics);
         CheckDuplicateActions(actions, containers, diagnostics);
+        CheckTypeNameConstants(entities, records, externals, ns, diagnostics);
         CheckDuplicatePolicies(policies, diagnostics);
         var stringForms = new SortedSet<string>(StringComparer.Ordinal);
         var parents = ResolveMemberOf(entities, externals, ns, diagnostics, stringForms);
@@ -77,7 +78,7 @@ internal static class FragmentBuilder
         // A fragment with an error must not look usable.
         if (ordered.Any(diagnostic => diagnostic.Descriptor.DefaultSeverity == DiagnosticSeverity.Error))
         {
-            return new FragmentResult(new EquatableArray<DiagnosticInfo>(ordered), null, null, null, default, null);
+            return new FragmentResult(new EquatableArray<DiagnosticInfo>(ordered), null, null, null, default, null, null);
         }
 
         var sortedActions = actions.OrderBy(action => action.Name, StringComparer.Ordinal).ToList();
@@ -88,7 +89,51 @@ internal static class FragmentBuilder
             WriteExternals(ns, namespaceInfo.AssemblyName, externals, stringForms),
             // The source positions are not part of the result, so moving a declaration does not generate the constants again.
             sortedActions.Select(action => action with { Location = null }).ToEquatableArray(),
-            policies.IsEmpty ? null : WritePolicies(ns, namespaceInfo.AssemblyName, policies));
+            policies.IsEmpty ? null : WritePolicies(ns, namespaceInfo.AssemblyName, policies),
+            all.Count == 0 ? null : BuildTypeNames(entities, records, externals, ns));
+    }
+
+    // The members of a nested class are sorted by name, ordinally, like the actions.
+    private static TypeNamesModel BuildTypeNames(
+        EquatableArray<CedarTypeModel> entities,
+        EquatableArray<CedarTypeModel> records,
+        EquatableArray<CedarTypeModel> externals,
+        string ns)
+    {
+        return new TypeNamesModel(
+            Qualify(ns, CedarNames.ActionEntityType),
+            EntityConstants(entities, externals, ns).Select(entry => entry.Entry).OrderBy(entry => entry.MemberName, StringComparer.Ordinal).ToEquatableArray(),
+            CommonConstants(records, ns).Select(entry => entry.Entry).OrderBy(entry => entry.MemberName, StringComparer.Ordinal).ToEquatableArray());
+    }
+
+    // A local type is named by its C# simple name. A stub is named by its declared name with the separators replaced,
+    // because a stub 'Identity::User' and a local 'User' are both valid. A stub whose name is not a qualified Cedar name has no
+    // usable constant (the member would be empty or not an identifier), so it is left out. The name is not checked elsewhere.
+    private static IEnumerable<(TypeNameEntry Entry, LocationInfo? Location)> EntityConstants(
+        EquatableArray<CedarTypeModel> entities,
+        EquatableArray<CedarTypeModel> externals,
+        string ns)
+    {
+        foreach (var entity in entities)
+        {
+            yield return (new TypeNameEntry(entity.Name, Qualify(ns, entity.Name)), entity.Location);
+        }
+        foreach (var stub in externals)
+        {
+            if (!IsValidQualifiedName(stub.Name))
+            {
+                continue;
+            }
+            yield return (new TypeNameEntry(stub.Name.Replace("::", "_"), stub.Name), stub.Location);
+        }
+    }
+
+    private static IEnumerable<(TypeNameEntry Entry, LocationInfo? Location)> CommonConstants(EquatableArray<CedarTypeModel> records, string ns)
+    {
+        foreach (var record in records)
+        {
+            yield return (new TypeNameEntry(record.Name, Qualify(ns, record.Name)), record.Location);
+        }
     }
 
     /// <summary><c>Billing::Invoice</c>. With an empty namespace the name is returned as is.</summary>
@@ -180,6 +225,49 @@ internal static class FragmentBuilder
             }
         }
     }
+    // CEDAR006: the generated type name constants are members of two nested classes. Two members with one name in a class, and
+    // a member named like its class (CS0542 in the consumer), are errors. A type that is declared twice is reported by
+    // CheckDuplicateNames already, so a repeated qualified name is not reported again here.
+    private static void CheckTypeNameConstants(
+        EquatableArray<CedarTypeModel> entities,
+        EquatableArray<CedarTypeModel> records,
+        EquatableArray<CedarTypeModel> externals,
+        string ns,
+        List<DiagnosticInfo> diagnostics)
+    {
+        CheckTypeNameClass(EntityConstants(entities, externals, ns), CedarNames.EntitiesClass, "Entity type constant name", diagnostics);
+        CheckTypeNameClass(CommonConstants(records, ns), CedarNames.CommonTypesClass, "Common type constant name", diagnostics);
+    }
+
+    private static void CheckTypeNameClass(
+        IEnumerable<(TypeNameEntry Entry, LocationInfo? Location)> constants,
+        string className,
+        string kind,
+        List<DiagnosticInfo> diagnostics)
+    {
+        foreach (var group in constants.GroupBy(constant => constant.Entry.MemberName, StringComparer.Ordinal))
+        {
+            // The first declaration by file path and position is the original. Every later one with another value is reported.
+            var distinct = group
+                .OrderBy(constant => constant.Location, LocationComparer)
+                .GroupBy(constant => constant.Entry.QualifiedName, StringComparer.Ordinal)
+                .Select(sameValue => sameValue.First())
+                .ToList();
+            if (group.Key == className)
+            {
+                foreach (var constant in distinct)
+                {
+                    diagnostics.Add(DiagnosticInfo.Create(Descriptors.DuplicateName, constant.Location, kind, group.Key, " (a constant cannot have the name of its class)"));
+                }
+                continue;
+            }
+            foreach (var constant in distinct.Skip(1))
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Descriptors.DuplicateName, constant.Location, kind, group.Key, string.Empty));
+            }
+        }
+    }
+
     // CEDAR006: the policies of a project share one name space, separate from the type names and the action names.
     private static void CheckDuplicatePolicies(EquatableArray<PolicyModel> policies, List<DiagnosticInfo> diagnostics)
     {
@@ -400,8 +488,8 @@ internal static class FragmentBuilder
             writer.StartObject();
             writer.WritePropertyName("appliesTo");
             writer.StartObject();
-            WriteEntityTypes(writer, "principalTypes", ns, action.Principal);
-            WriteEntityTypes(writer, "resourceTypes", ns, action.Resource);
+            WriteEntityTypes(writer, "principalTypes", ns, action.Principals);
+            WriteEntityTypes(writer, "resourceTypes", ns, action.Resources);
             if (action.Context is { } context)
             {
                 writer.WritePropertyName("context");
@@ -419,13 +507,17 @@ internal static class FragmentBuilder
         return writer.ToString();
     }
 
-    private static void WriteEntityTypes(CedarJsonWriter writer, string name, string ns, EntityRefExpr? entity)
+    private static void WriteEntityTypes(CedarJsonWriter writer, string name, string ns, IEnumerable<EntityRefExpr> entities)
     {
         writer.WritePropertyName(name);
         writer.StartArray();
-        if (entity is not null)
+        // Distinct by the written name, sorted ordinally like every other list of the output.
+        foreach (var written in entities
+            .Select(entity => entity.IsLocal ? Qualify(ns, entity.Name) : entity.Name)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(written => written, StringComparer.Ordinal))
         {
-            writer.WriteString(entity.IsLocal ? Qualify(ns, entity.Name) : entity.Name);
+            writer.WriteString(written);
         }
         writer.EndArray();
     }

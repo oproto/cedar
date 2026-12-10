@@ -29,6 +29,7 @@ cedar-merge --version
 | `--max-policy-bytes` | n | Profile limit, default 10000. |
 | `--max-templates` | n | Profile limit, default 40. |
 | `--max-policy-name-length` | n | Profile limit, default 145. |
+| `--schema-size-warning-percent` | n | Warn (`CEDARM102`) from this percent of the schema limit. Whole number 0 to 100, default 80, 0 turns it off, 100 never warns. |
 | `--cedar-validate` | none | Run `cedar validate` on the merged result. |
 | `--cedar-path` | file | The Cedar CLI binary. Default: `cedar` on `PATH`. |
 | `-h`, `--help` | none | Show the help. |
@@ -64,7 +65,8 @@ A strict JSON file. An unknown key, a wrong type, a duplicate key, invalid JSON 
     "maxNamespaces": 100,
     "maxPolicyBytes": 10000,
     "maxTemplates": 40,
-    "maxPolicyNameLength": 145
+    "maxPolicyNameLength": 145,
+    "schemaSizeWarningPercent": 80
   },
   "cedar": { "validate": true }
 }
@@ -78,6 +80,7 @@ A strict JSON file. An unknown key, a wrong type, a duplicate key, invalid JSON 
 | `output.directory` | string | `--output-dir` |
 | `output.schema`, `output.policies`, `output.report`, `output.putSchema` | string | `--schema-out`, `--policies-out`, `--report-out`, `--put-schema-out` |
 | `limits.maxSchemaBytes`, `limits.maxNamespaces`, `limits.maxPolicyBytes`, `limits.maxTemplates`, `limits.maxPolicyNameLength` | whole number >= 0 | `--max-schema-bytes`, `--max-namespaces`, `--max-policy-bytes`, `--max-templates`, `--max-policy-name-length` |
+| `limits.schemaSizeWarningPercent` | whole number 0 to 100 | `--schema-size-warning-percent` |
 | `cedar.validate` | boolean | `--cedar-validate` |
 | `cedar.path` | string | `--cedar-path` |
 ## Exit codes

@@ -41,6 +41,7 @@ internal sealed class MergeArguments
 
     public int? MaxTemplates { get; private set; }
     public int? MaxPolicyNameLength { get; private set; }
+    public int? SchemaSizeWarningPercent { get; private set; }
 
     public bool CedarValidate { get; private set; }
 
@@ -146,7 +147,7 @@ internal sealed class MergeArguments
         "-i" or "--input" or "-c" or "--config" or "--exclude" or "--profile" or "--output-dir"
             or "--schema-out" or "--policies-out" or "--report-out" or "--put-schema-out"
             or "--max-schema-bytes" or "--max-namespaces" or "--max-policy-bytes" or "--max-templates"
-            or "--max-policy-name-length" or "--cedar-path" => true,
+            or "--max-policy-name-length" or "--schema-size-warning-percent" or "--cedar-path" => true,
         _ => false,
     };
 
@@ -198,12 +199,23 @@ internal sealed class MergeArguments
             case "--max-policy-name-length":
                 MaxPolicyNameLength = ParseCount(name, value);
                 break;
+            case "--schema-size-warning-percent":
+                SchemaSizeWarningPercent = ParsePercent(name, value);
+                break;
             case "--cedar-path":
                 CedarPath = value;
                 break;
         }
     }
 
+    private static int ParsePercent(string name, string value)
+    {
+        if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number <= 100)
+        {
+            return number;
+        }
+        throw new ToolException($"The option '{name}' needs a whole number from 0 to 100, not '{value}'.");
+    }
     private static int ParseCount(string name, string value)
     {
         if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number))

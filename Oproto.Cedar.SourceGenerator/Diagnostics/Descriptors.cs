@@ -71,7 +71,7 @@ internal static class Descriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Entity, record and external types share one name space per project, and the attributes of one type must have distinct names. So must the action names, the types that carry [CedarActions] and the policy names, each in a name space of its own.",
+        description: "Entity, record and external types share one name space per project, and the attributes of one type must have distinct names. So must the action names, the types that carry [CedarActions], the policy names and the type constant names in the generated CedarTypeNames, each in a name space of its own.",
         helpLinkUri: HelpLinkBase + "cedar006");
 
     public static readonly DiagnosticDescriptor NoCedarProperties = new DiagnosticDescriptor(
@@ -91,7 +91,7 @@ internal static class Descriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "An action is a const string field, or an enum member, of a type marked [CedarActions], and the field carries [CedarAction]. The name must not be empty, Principal and Resource must be [CedarEntity] or [CedarExternal] types of this project, and Context must be a [CedarRecord] type of this project.",
+        description: "An action is a const string field, or an enum member, of a type marked [CedarActions], and the field carries [CedarAction]. The name must not be empty, Principal, Principals, Resource and Resources must name [CedarEntity] or [CedarExternal] types of this project, Context must be a [CedarRecord] type of this project, and Principal and Principals (or Resource and Resources) cannot both be set on one attribute.",
         helpLinkUri: HelpLinkBase + "cedar008");
 
     public static readonly DiagnosticDescriptor UnsupportedPolicy = new DiagnosticDescriptor(

@@ -131,4 +131,40 @@ jq -e '.Probe.actions.probeNoResource.appliesTo == {"principalTypes": ["Probe::S
 jq -e '[.policies[].name] | length == 5' "$out/with-probe/merged.cedarpolicies.json" >/dev/null
 jq -e '.cedarJson | fromjson | .Probe.actions | keys == ["probeNoPrincipalNoResource", "probeNoResource"]' "$out/with-probe/put-schema.json" >/dev/null
 echo "ok (probe): the merge with the probe succeeded and the Cedar CLI validated the merged result"
+echo "== Multi-type actions: one action with several principal and resource types"
+# tests/fixtures/cedar/multi-actions is a separate project, so the expected output of the example stays as it is.
+multi="$fixtures/multi-actions"
+multi_assembly="Oproto.Cedar.Fixtures.MultiActions"
+rm -rf "$multi/bin/cedar"
+dotnet build "$multi" -c Release -maxcpucount:1 -nologo
+for file in "$multi/bin/cedar/$multi_assembly".cedarschema.json "$multi/bin/cedar/$multi_assembly".cedarexternals.json "$multi/bin/cedar/$multi_assembly".cedarpolicies.json; do
+    if [ ! -f "$file" ]; then
+        echo "error: the build did not write $file" >&2
+        exit 1
+    fi
+done
+multi_schema="$multi/bin/cedar/$multi_assembly.cedarschema.json"
+# The types are declared in the order UserRef, GroupRef and Shipment, Parcel. The schema lists them sorted.
+jq -e '.Shipping.actions.view.appliesTo.principalTypes == ["Identity::Group", "Identity::User"]' "$multi_schema" >/dev/null
+jq -e '.Shipping.actions.view.appliesTo.resourceTypes == ["Shipping::Parcel", "Shipping::Shipment"]' "$multi_schema" >/dev/null
+jq -e '[.policies[].name] == ["CancelOrHold", "CancelOrReroute", "ViewLabelledParcels", "ViewOpenShipments"]' "$multi/bin/cedar/$multi_assembly.cedarpolicies.json" >/dev/null
+# Action sets: one list in the order written, for constants and for a constant with an enum member.
+jq -e '.policies[] | select(.name == "CancelOrReroute") | .statement | contains("action in [Shipping::Action::\"cancel\", Shipping::Action::\"reroute\"]")' "$multi/bin/cedar/$multi_assembly.cedarpolicies.json" >/dev/null
+jq -e '.policies[] | select(.name == "CancelOrHold") | .statement | contains("action in [Shipping::Action::\"cancel\", Shipping::Action::\"Hold\"]")' "$multi/bin/cedar/$multi_assembly.cedarpolicies.json" >/dev/null
+jq -e '.policies[] | select(.name == "CancelOrReroute") | .statement | contains("context.MfaPresent")' "$multi/bin/cedar/$multi_assembly.cedarpolicies.json" >/dev/null
+mkdir -p "$out/fragments-multi/shipping" "$out/fragments-multi/identity"
+cp "$multi/bin/cedar/$multi_assembly".cedar*.json "$out/fragments-multi/shipping/"
+cp "$fixtures"/identity/* "$out/fragments-multi/identity/"
+echo "== Positive: the typed policies of the multi-type action merge and validate with the Cedar CLI"
+merge_tool merge --input "$out/fragments-multi" --output-dir "$out/multi" --cedar-validate --cedar-path "$(command -v cedar)"
+multi_merged="$out/multi/merged.cedarschema.json"
+jq -e '.Shipping.actions.view.appliesTo.principalTypes == ["Identity::Group", "Identity::User"]' "$multi_merged" >/dev/null
+jq -e '.Shipping.actions.view.appliesTo.resourceTypes == ["Shipping::Parcel", "Shipping::Shipment"]' "$multi_merged" >/dev/null
+echo "== Positive: raw policies that read a shared attribute, or narrow the resource first, validate"
+cedar validate --schema "$multi_merged" --schema-format json --policies "$fixtures/policies-multi-valid.cedar"
+echo "== Negative 4: a raw policy that reads an attribute of only one resource type, without narrowing, must not validate"
+# Cedar 4.15.0 checks the attribute against every resource type that the action applies to. Label exists on Parcel only.
+expect_failure "attribute of only some resource types" 3 "Label" \
+    cedar validate --schema "$multi_merged" --schema-format json --policies "$fixtures/policies-multi-invalid.cedar"
+echo "ok (multi-type actions): sorted type lists, typed policies and action sets validate, an unnarrowed attribute of one type is rejected"
 echo "All Cedar validation checks passed."

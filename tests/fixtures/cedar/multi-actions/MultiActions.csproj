@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <AssemblyName>Oproto.Cedar.Fixtures.MultiActions</AssemblyName>
+        <IsPackable>false</IsPackable>
+        <IsAotCompatible>false</IsAotCompatible>
+        <IsTrimmable>false</IsTrimmable>
+        <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\..\Oproto.Cedar\Oproto.Cedar.csproj" />
+        <ProjectReference Include="..\..\..\..\Oproto.Cedar.SourceGenerator\Oproto.Cedar.SourceGenerator.csproj"
+                          OutputItemType="Analyzer"
+                          ReferenceOutputAssembly="false" />
+        <ProjectReference Include="..\..\..\..\Oproto.Cedar.Build\Oproto.Cedar.Build.csproj"
+                          ReferenceOutputAssembly="false" />
+    </ItemGroup>
+    <!--
+        In-repo stand-in for the import that NuGet adds for a PackageReference to Oproto.Cedar:
+        the targets file writes bin/cedar/<AssemblyName>.cedarschema.json and .cedarexternals.json after the build.
+    -->
+    <PropertyGroup>
+        <CedarBuildTaskAssembly>$(MSBuildThisFileDirectory)..\..\..\..\Oproto.Cedar.Build\bin\$(Configuration)\netstandard2.0\Oproto.Cedar.Build.dll</CedarBuildTaskAssembly>
+    </PropertyGroup>
+    <Import Project="..\..\..\..\Oproto.Cedar\build\Oproto.Cedar.targets" />
+</Project>
