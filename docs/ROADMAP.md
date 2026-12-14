@@ -34,4 +34,4 @@ Both projects are in the solution as placeholders. They are not packed or publis
 
 ## Not in this phase
 
-- Deploying or pushing schema and policies to Amazon Verified Permissions. This phase only exports schema and policy fragments and merges them at the system-wide level in CI/CD.
+- Deploying or pushing schema and policies to Amazon Verified Permissions. This phase only exports schema and policy fragments and merges them at the system-wide level in CI/CD. [Deployment Considerations](design/deployment-considerations.md) records what to think about when independently deployed services share a policy store.

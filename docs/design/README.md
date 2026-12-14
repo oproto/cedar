@@ -7,6 +7,7 @@ keywords: ["design", "decisions", "schema", "namespace", "memberOf", "external r
 [Documentation](../README.md) > Design Decisions
 # Design Decisions
 Working record of the design discussion. The schema side, actions and policies of the "Decided" items are implemented (see the table below). The merge library and the `cedar-merge` tool (merge rules, the stub shape check and the Verified Permissions profile) are implemented too, see [Merge Tool](../merge/README.md). The CDK construct, the Lambda function and the "Open" items are not. Names in the unimplemented sketches are illustrative and may change. The [API Draft](api-draft.md) keeps the first sketch of the code for actions and policies next to what was built. The implemented API is documented in [Cedar Schema](../schema/README.md) and [Actions and Policies](../policies/README.md).
+For what to consider when independently deployed services share a policy store, see [Deployment Considerations](deployment-considerations.md).
 ## Context
 Several repositories each emit partial Cedar schema fragments and policy bundles at build time through a source generator. A merge tool in CI/CD combines the fragments from all repositories and validates the result. The primary target is Amazon Verified Permissions.
 ## Implementation status

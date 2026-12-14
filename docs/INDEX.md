@@ -44,6 +44,8 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 **Contributing**
 - [CONTRIBUTING](../CONTRIBUTING.md)
 ## D
+**Deployment considerations**
+- [Deployment Considerations](design/deployment-considerations.md)
 **Design decisions**
 - [Design Decisions](design/README.md)
 **Deferred work**
