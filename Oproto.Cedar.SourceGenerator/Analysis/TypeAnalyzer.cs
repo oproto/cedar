@@ -21,9 +21,13 @@ internal static class TypeAnalyzer
     public static CedarTypeModel? AnalyzeExternal(GeneratorAttributeSyntaxContext context, CancellationToken cancellationToken) =>
         Analyze(CedarTypeKind.External, context, cancellationToken);
 
-    /// <summary>Reads <c>[assembly: CedarNamespace("...")]</c>. The result has a null name when the attribute is missing.</summary>
-    public static NamespaceInfo ReadNamespace(Compilation compilation, CancellationToken cancellationToken)
+    /// <summary>
+    /// Reads <c>[assembly: CedarNamespace("...")]</c>. The result has a null name when the attribute is missing.
+    /// <paramref name="generatedNamespace"/> is the value of the MSBuild property <c>CedarGeneratedNamespace</c>, if any.
+    /// </summary>
+    public static NamespaceInfo ReadNamespace(Compilation compilation, string? generatedNamespace, CancellationToken cancellationToken)
     {
+        var configured = string.IsNullOrWhiteSpace(generatedNamespace) ? null : generatedNamespace!.Trim();
         foreach (var data in compilation.Assembly.GetAttributes())
         {
             if (!TypeMapper.IsCedarAttribute(data, TypeMapper.CedarNamespaceName))
@@ -32,10 +36,10 @@ internal static class TypeAnalyzer
             }
 
             var name = data.ConstructorArguments.Length == 1 ? data.ConstructorArguments[0].Value as string : null;
-            return new NamespaceInfo(name, compilation.AssemblyName ?? string.Empty);
+            return new NamespaceInfo(name, compilation.AssemblyName ?? string.Empty, configured);
         }
 
-        return new NamespaceInfo(null, compilation.AssemblyName ?? string.Empty);
+        return new NamespaceInfo(null, compilation.AssemblyName ?? string.Empty, configured);
     }
 
     private static CedarTypeModel? Analyze(CedarTypeKind kind, GeneratorAttributeSyntaxContext context, CancellationToken cancellationToken)

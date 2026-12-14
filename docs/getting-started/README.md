@@ -20,7 +20,7 @@ Declare the Cedar namespace once, then mark entities and the properties to expor
 
 ```csharp
 using Oproto.Cedar;
-using Oproto.Cedar.Generated;
+using Billing.Cedar.Generated;
 
 [assembly: CedarNamespace("Billing")]
 
@@ -35,7 +35,7 @@ public class Invoice
 Console.WriteLine(CedarFragment.SchemaJson);
 ```
 
-The build generates `CedarFragment`. Its `SchemaJson` is a Cedar JSON schema with `Billing::Invoice`, a member of `Identity::Tenant`. `Notes` is optional because it is nullable. `Identity::Tenant` is a reference only: another project defines it. See [Cedar Schema](../schema/README.md) for the output files and the other attributes.
+The build generates `CedarFragment` in the namespace `<AssemblyName>.Cedar.Generated`. The examples in this documentation assume an assembly named `Billing`, so the namespace is `Billing.Cedar.Generated`. Set the MSBuild property `CedarGeneratedNamespace` to choose another one, see [Generated classes](../schema/README.md#generated-classes). Its `SchemaJson` is a Cedar JSON schema with `Billing::Invoice`, a member of `Identity::Tenant`. `Notes` is optional because it is nullable. `Identity::Tenant` is a reference only: another project defines it. See [Cedar Schema](../schema/README.md) for the output files and the other attributes.
 
 ## Add an action and a policy
 
@@ -43,7 +43,7 @@ An action is a constant that carries `[CedarAction]` in a type that carries `[Ce
 
 ```csharp
 using Oproto.Cedar;
-using Oproto.Cedar.Generated;
+using Billing.Cedar.Generated;
 
 [assembly: CedarNamespace("Billing")]
 

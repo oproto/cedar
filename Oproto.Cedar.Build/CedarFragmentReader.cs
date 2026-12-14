@@ -1,16 +1,20 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 namespace Oproto.Cedar.Build;
-/// <summary>The const strings of <c>Oproto.Cedar.Generated.CedarFragment</c>.</summary>
+/// <summary>The const strings of the generated <c>CedarFragment</c> class.</summary>
 internal sealed class CedarFragmentData
 {
-    public CedarFragmentData(string? @namespace, string? schemaJson, string? externalsJson, string? policiesJson)
+    public CedarFragmentData(string? @namespace, string? schemaJson, string? externalsJson, string? policiesJson, string? generatedNamespace = null)
     {
+        GeneratedNamespace = generatedNamespace;
         Namespace = @namespace;
         SchemaJson = schemaJson;
         ExternalsJson = externalsJson;
         PoliciesJson = policiesJson;
     }
+    /// <summary>The C# namespace of the <c>CedarFragment</c> class, <c>&lt;AssemblyName&gt;.Cedar.Generated</c> unless the project sets another.</summary>
+    public string? GeneratedNamespace { get; }
+    /// <summary>The Cedar namespace of the project (the <c>Namespace</c> constant).</summary>
     public string? Namespace { get; }
     public string? SchemaJson { get; }
     public string? ExternalsJson { get; }
@@ -20,24 +24,27 @@ internal sealed class CedarFragmentData
 /// <summary>What the reader found in a compiled assembly.</summary>
 internal sealed class CedarFragmentReadResult
 {
-    public CedarFragmentReadResult(CedarFragmentData? fragment, bool hasCedarTypes)
+    public CedarFragmentReadResult(IReadOnlyList<CedarFragmentData> fragments, bool hasCedarTypes)
     {
-        Fragment = fragment;
+        Fragments = fragments;
         HasCedarTypes = hasCedarTypes;
     }
-    /// <summary>The generated fragment, or null when the assembly has no <c>CedarFragment</c> type.</summary>
-    public CedarFragmentData? Fragment { get; }
+    /// <summary>Every <c>CedarFragment</c> class of the assembly, whatever its namespace. The generator emits one.</summary>
+    public IReadOnlyList<CedarFragmentData> Fragments { get; }
+    /// <summary>The generated fragment, or null when the assembly has no <c>CedarFragment</c> class or has more than one.</summary>
+    public CedarFragmentData? Fragment => Fragments.Count == 1 ? Fragments[0] : null;
     /// <summary>True when a type of the assembly carries a Cedar entity, record, external, actions or policy attribute.</summary>
     public bool HasCedarTypes { get; }
 }
 /// <summary>
 /// Reads the generated <c>CedarFragment</c> constants from a compiled assembly through its metadata.
-/// The assembly is never loaded, so no code of the project runs.
+/// The class is found by its name in any namespace, because the generator puts it in a namespace of the assembly
+/// (<c>&lt;AssemblyName&gt;.Cedar.Generated</c> by default). The assembly is never loaded, so no code of the project runs.
 /// </summary>
 internal static class CedarFragmentReader
 {
-    private const string FragmentNamespace = "Oproto.Cedar.Generated";
     private const string FragmentTypeName = "CedarFragment";
+    // A class that is named CedarFragment but has none of the four constants is the project's own and is not the generated one.
     private const string AttributeNamespace = "Oproto.Cedar";
     private static readonly string[] CedarTypeAttributes =
     {
@@ -58,32 +65,37 @@ internal static class CedarFragmentReader
             throw new BadImageFormatException("The file has no .NET metadata.", assemblyPath);
         }
         var reader = peReader.GetMetadataReader();
-        return new CedarFragmentReadResult(ReadFragment(reader), HasCedarTypes(reader));
+        return new CedarFragmentReadResult(ReadFragments(reader), HasCedarTypes(reader));
     }
-    private static CedarFragmentData? ReadFragment(MetadataReader reader)
+    private static List<CedarFragmentData> ReadFragments(MetadataReader reader)
     {
+        var fragments = new List<CedarFragmentData>();
         foreach (var handle in reader.TypeDefinitions)
         {
             var type = reader.GetTypeDefinition(handle);
-            if (!reader.StringComparer.Equals(type.Name, FragmentTypeName)
-                || !reader.StringComparer.Equals(type.Namespace, FragmentNamespace))
+            // A nested type is never the generated class.
+            if (!reader.StringComparer.Equals(type.Name, FragmentTypeName) || !type.GetDeclaringType().IsNil)
             {
                 continue;
             }
             string? ns = null, schema = null, externals = null, policies = null;
+            var isFragment = false;
             foreach (var fieldHandle in type.GetFields())
             {
                 var field = reader.GetFieldDefinition(fieldHandle);
                 var value = ReadConstant(reader, field);
                 var name = reader.GetString(field.Name);
-                if (name == "Namespace") ns = value;
-                else if (name == "SchemaJson") schema = value;
-                else if (name == "ExternalsJson") externals = value;
-                else if (name == "PoliciesJson") policies = value;
+                if (name == "Namespace") { ns = value; isFragment = true; }
+                else if (name == "SchemaJson") { schema = value; isFragment = true; }
+                else if (name == "ExternalsJson") { externals = value; isFragment = true; }
+                else if (name == "PoliciesJson") { policies = value; isFragment = true; }
             }
-            return new CedarFragmentData(ns, schema, externals, policies);
+            if (isFragment)
+            {
+                fragments.Add(new CedarFragmentData(ns, schema, externals, policies, reader.GetString(type.Namespace)));
+            }
         }
-        return null;
+        return fragments;
     }
     private static string? ReadConstant(MetadataReader reader, FieldDefinition field)
     {

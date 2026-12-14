@@ -142,4 +142,14 @@ internal static class Descriptors
         isEnabledByDefault: true,
         description: "An entity or record includes the [CedarAttribute] properties of its base classes, also those of a referenced assembly. A generic base class that has such properties, a base class that does not resolve, and a property of a base class of another assembly whose type is a record, entity or stub of another assembly cannot be read, so the generator would emit an incomplete shape. Share only scalars, collections of them and enums from a library, or declare the shared properties in a base class of this project.",
         helpLinkUri: HelpLinkBase + "cedar013");
+
+    public static readonly DiagnosticDescriptor InvalidGeneratedNamespace = new DiagnosticDescriptor(
+        id: "CEDAR014",
+        title: "Generated namespace is not valid",
+        messageFormat: "The value '{0}' of the MSBuild property CedarGeneratedNamespace is not a valid C# namespace",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "CedarGeneratedNamespace sets the C# namespace of the generated classes CedarFragment, CedarActionNames and CedarTypeNames. It must be dot-separated identifiers, for example Billing.Cedar.Generated: no empty segment, no character that an identifier cannot contain, no segment that starts with a digit and no C# keyword as a segment. Remove the property to use the default, <AssemblyName>.Cedar.Generated.",
+        helpLinkUri: HelpLinkBase + "cedar014");
 }

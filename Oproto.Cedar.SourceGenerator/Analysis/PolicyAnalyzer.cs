@@ -136,7 +136,7 @@ internal static class PolicyAnalyzer
         CancellationToken cancellationToken)
     {
         // A project without a namespace reports CEDAR001. The empty namespace only lets the translation run.
-        var cedarNamespace = TypeAnalyzer.ReadNamespace(context.SemanticModel.Compilation, cancellationToken).Name ?? string.Empty;
+        var cedarNamespace = TypeAnalyzer.ReadNamespace(context.SemanticModel.Compilation, null, cancellationToken).Name ?? string.Empty;
         var translator = new PolicyTranslator(context.SemanticModel, cedarNamespace, name, cancellationToken);
         try
         {

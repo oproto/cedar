@@ -172,4 +172,62 @@ public class WriteCedarFragmentTaskTests : IDisposable
         _engine.Errors.Should().ContainSingle().Which.Message.Should().StartWith("Oproto.Cedar:").And.Contain(member);
         FilesInOutputDirectory().Should().BeEmpty();
     }
+
+    [Theory]
+    [InlineData("Subject.Cedar.Generated")]
+    [InlineData("Custom.Name")]
+    [InlineData("A")]
+    [InlineData("Oproto.Cedar.Generated")]
+    public void FragmentIsFoundInAnyNamespace(string generatedNamespace)
+    {
+        var source = "[Oproto.Cedar.CedarEntity] public class Invoice { } "
+            + TestAssembly.FragmentSource("Billing", "{\"a\":1}", "{\"b\":2}", generatedNamespace: generatedNamespace);
+        CreateTask(Compile(source)).Execute().Should().BeTrue();
+        File.ReadAllText(Path.Combine(OutputDirectory, SchemaFile)).Should().Be("{\"a\":1}\n");
+        _engine.Errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void FragmentInTheGlobalNamespace_IsFound()
+    {
+        // A class in the global namespace: the generator never emits it, but the lookup must not need a namespace.
+        var source = "internal static class CedarFragment { public const string Namespace = \"Billing\"; public const string SchemaJson = \"{}\"; public const string ExternalsJson = \"{}\"; }";
+        CreateTask(Compile(source)).Execute().Should().BeTrue();
+        FilesInOutputDirectory().Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void MoreThanOneFragment_IsOneErrorThatNamesTheNamespacesAndLeavesNoFiles()
+    {
+        WriteStaleFiles();
+        var source = TestAssembly.FragmentSource("Billing", "{}", "{}", generatedNamespace: "First.Cedar.Generated")
+            + " " + TestAssembly.FragmentSource("Billing", "{}", "{}", generatedNamespace: "Second.Cedar.Generated");
+        var task = CreateTask(Compile(source));
+        task.Execute().Should().BeFalse();
+        var message = _engine.Errors.Should().ContainSingle().Which.Message;
+        message.Should().StartWith("Oproto.Cedar:").And.Contain("more than one CedarFragment").And.Contain("First.Cedar.Generated").And.Contain("Second.Cedar.Generated");
+        FilesInOutputDirectory().Should().BeEmpty();
+        task.WrittenFiles.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ClassNamedCedarFragmentWithoutTheConstants_IsNotTheGeneratedOne()
+    {
+        // The project's own class of that name does not make the assembly a Cedar assembly and does not count as a second fragment.
+        var source = "namespace Mine { public class CedarFragment { public int Value; } } "
+            + TestAssembly.FragmentSource("Billing", "{\"a\":1}", "{\"b\":2}");
+        CreateTask(Compile(source)).Execute().Should().BeTrue();
+        FilesInOutputDirectory().Should().HaveCount(2);
+        _engine.Errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void NestedClassNamedCedarFragment_IsIgnored()
+    {
+        var source = "public class Outer { public static class CedarFragment { public const string SchemaJson = \"{}\"; } }";
+        var task = CreateTask(Compile(source));
+        task.Execute().Should().BeTrue();
+        FilesInOutputDirectory().Should().BeEmpty();
+        _engine.Errors.Should().BeEmpty();
+    }
 }

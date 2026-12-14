@@ -11,7 +11,12 @@ public static class Prelude
 {
     public const string HarnessNamespace = "DocsHarness";
     public const string BaseClass = "global::DocsHarness.PreludeBase";
-    public const string SnippetAssemblyName = "DocSnippet";
+    /// <summary>
+    /// The assembly name of every snippet compilation. The generated classes (<c>CedarFragment</c>, <c>CedarActionNames</c>,
+    /// <c>CedarTypeNames</c>) are in <c>&lt;AssemblyName&gt;.Cedar.Generated</c>, and the documentation's examples are the assembly
+    /// <c>Billing</c> (<c>[assembly: CedarNamespace("Billing")]</c>), so a snippet writes <c>using Billing.Cedar.Generated;</c>.
+    /// </summary>
+    public const string SnippetAssemblyName = "Billing";
 
     /// <summary>The usings an SDK-style project gets from ImplicitUsings (Microsoft.NET.Sdk).</summary>
     public static readonly string[] ImplicitUsings =

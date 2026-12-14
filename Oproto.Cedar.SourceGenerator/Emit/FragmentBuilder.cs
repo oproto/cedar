@@ -60,6 +60,14 @@ internal static class FragmentBuilder
             diagnostics.Add(DiagnosticInfo.Create(Descriptors.MissingNamespace, locations.OrderBy(location => location, LocationComparer).First()));
         }
 
+        // CEDAR014: the override of the generated namespace must be a valid C# namespace. Without an override it is derived from the
+        // assembly name, which always gives a valid one.
+        var generatedNamespace = namespaceInfo.GeneratedNamespaceOverride ?? GeneratedNamespaceRules.Default(namespaceInfo.AssemblyName);
+        if (namespaceInfo.GeneratedNamespaceOverride is not null && !GeneratedNamespaceRules.IsValidNamespace(namespaceInfo.GeneratedNamespaceOverride))
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidGeneratedNamespace, null, namespaceInfo.GeneratedNamespaceOverride));
+        }
+
         CheckDuplicateNames(all, ns, diagnostics);
         CheckDuplicateActions(actions, containers, diagnostics);
         CheckTypeNameConstants(entities, records, externals, ns, diagnostics);
@@ -78,7 +86,7 @@ internal static class FragmentBuilder
         // A fragment with an error must not look usable.
         if (ordered.Any(diagnostic => diagnostic.Descriptor.DefaultSeverity == DiagnosticSeverity.Error))
         {
-            return new FragmentResult(new EquatableArray<DiagnosticInfo>(ordered), null, null, null, default, null, null);
+            return new FragmentResult(new EquatableArray<DiagnosticInfo>(ordered), null, null, null, default, null, null, null);
         }
 
         var sortedActions = actions.OrderBy(action => action.Name, StringComparer.Ordinal).ToList();
@@ -90,7 +98,8 @@ internal static class FragmentBuilder
             // The source positions are not part of the result, so moving a declaration does not generate the constants again.
             sortedActions.Select(action => action with { Location = null }).ToEquatableArray(),
             policies.IsEmpty ? null : WritePolicies(ns, namespaceInfo.AssemblyName, policies),
-            all.Count == 0 ? null : BuildTypeNames(entities, records, externals, ns));
+            all.Count == 0 ? null : BuildTypeNames(entities, records, externals, ns),
+            generatedNamespace);
     }
 
     // The members of a nested class are sorted by name, ordinally, like the actions.

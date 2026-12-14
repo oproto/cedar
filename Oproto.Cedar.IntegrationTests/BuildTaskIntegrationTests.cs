@@ -45,8 +45,8 @@ public class BuildTaskIntegrationTests
         }
         public static class TypeNameUse
         {
-            public const string WidgetType = Oproto.Cedar.Generated.CedarTypeNames.Entities.Widget;
-            public const string ActionType = Oproto.Cedar.Generated.CedarTypeNames.ActionType;
+            public const string WidgetType = Sample.Cedar.Generated.CedarTypeNames.Entities.Widget;
+            public const string ActionType = Sample.Cedar.Generated.CedarTypeNames.ActionType;
         }
         """;
     private const string OnlyPolicySource = """
@@ -349,10 +349,10 @@ public class BuildTaskIntegrationTests
         }
         public static class TypeNameUse
         {
-            public const string InvoiceType = Oproto.Cedar.Generated.CedarTypeNames.Entities.Invoice;
-            public const string UserType = Oproto.Cedar.Generated.CedarTypeNames.Entities.Identity_User;
-            public const string ContextType = Oproto.Cedar.Generated.CedarTypeNames.CommonTypes.RequestContext;
-            public const string ActionType = Oproto.Cedar.Generated.CedarTypeNames.ActionType;
+            public const string InvoiceType = Sample.Cedar.Generated.CedarTypeNames.Entities.Invoice;
+            public const string UserType = Sample.Cedar.Generated.CedarTypeNames.Entities.Identity_User;
+            public const string ContextType = Sample.Cedar.Generated.CedarTypeNames.CommonTypes.RequestContext;
+            public const string ActionType = Sample.Cedar.Generated.CedarTypeNames.ActionType;
         }
         """;
     [Fact]

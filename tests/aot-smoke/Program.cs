@@ -1,5 +1,5 @@
 using Oproto.Cedar.AotSmoke;
-using Oproto.Cedar.Generated;
+using Oproto.Cedar.AotSmoke.Cedar.Generated;
 using Oproto.Cedar.Merge;
 // Native AOT smoke test. It runs the generated fragment and the merge library inside a published native binary,
 // and exits with a non-zero code when a check fails. See tests/aot-smoke/README.md.

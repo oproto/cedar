@@ -376,4 +376,78 @@ public class IncrementalityTests
         OutputReasons(result).Should().Contain(IncrementalStepRunReason.Modified);
         TypeNamesOf(result).Should().Contain("public const string Receipt = @\"Billing::Receipt\";");
     }
+
+    // ---- the MSBuild property CedarGeneratedNamespace ----------------------------------------------------------------
+
+    // Runs on one compilation with the first set of build properties, then again with the second set.
+    private static GeneratorRunResult RunWithProperties(
+        Compilation compilation,
+        IReadOnlyDictionary<string, string> first,
+        IReadOnlyDictionary<string, string> second)
+    {
+        var driver = GeneratorHarness.CreateDriver(trackSteps: true, buildProperties: first);
+        driver = driver.RunGenerators(compilation);
+        driver = driver.WithUpdatedAnalyzerConfigOptions(new BuildPropertiesProvider(second));
+        driver = driver.RunGenerators(compilation);
+        return driver.GetRunResult().Results[0];
+    }
+
+    private static IReadOnlyDictionary<string, string> Props(params (string Key, string Value)[] pairs) =>
+        pairs.ToDictionary(pair => pair.Key, pair => pair.Value);
+
+    [Fact]
+    public void ChangingTheGeneratedNamespaceProperty_RegeneratesTheFragmentAndKeepsTheDeclarationsCached()
+    {
+        var compilation = GeneratorHarness.CreateCompilation(Sources.Invoice);
+
+        var result = RunWithProperties(compilation, Props(), Props(("CedarGeneratedNamespace", "Custom.Generated")));
+
+        Reasons(result, TrackingNames.Namespace).Should().Contain(IncrementalStepRunReason.Modified);
+        Reasons(result, TrackingNames.Fragment).Should().Contain(IncrementalStepRunReason.Modified);
+        OutputReasons(result).Should().Contain(IncrementalStepRunReason.Modified);
+        Reasons(result, TrackingNames.Entities).Should().OnlyContain(reason => Reused.Contains(reason));
+        Reasons(result, TrackingNames.Records).Should().OnlyContain(reason => Reused.Contains(reason));
+        Reasons(result, TrackingNames.Externals).Should().OnlyContain(reason => Reused.Contains(reason));
+        result.GeneratedSources.Select(source => source.SourceText.ToString())
+            .Should().OnlyContain(text => text.Contains("namespace Custom.Generated\n"));
+    }
+
+    [Fact]
+    public void ChangingTheGeneratedNamespaceProperty_BackToTheDefault_RegeneratesTheFragment()
+    {
+        var compilation = GeneratorHarness.CreateCompilation(Sources.Invoice);
+
+        var result = RunWithProperties(compilation, Props(("CedarGeneratedNamespace", "Custom.Generated")), Props());
+
+        Reasons(result, TrackingNames.Fragment).Should().Contain(IncrementalStepRunReason.Modified);
+        FragmentSource(result).Should().Contain("namespace GeneratorInput.Cedar.Generated\n");
+    }
+
+    [Theory]
+    [InlineData("Custom.Generated", "  Custom.Generated  ")]
+    [InlineData("", "   ")]
+    public void ChangingThePropertyToAnEqualValue_LeavesTheFragmentAndTheOutputsReused(string first, string second)
+    {
+        var compilation = GeneratorHarness.CreateCompilation(Sources.Invoice);
+
+        var result = RunWithProperties(
+            compilation,
+            Props(("CedarGeneratedNamespace", first)),
+            Props(("CedarGeneratedNamespace", second)));
+
+        Reasons(result, TrackingNames.Fragment).Should().OnlyContain(reason => Reused.Contains(reason));
+        OutputReasons(result).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
+
+    [Fact]
+    public void ChangingAnotherBuildProperty_LeavesTheFragmentAndTheOutputsReused()
+    {
+        var compilation = GeneratorHarness.CreateCompilation(Sources.Invoice);
+
+        var result = RunWithProperties(compilation, Props(("RootNamespace", "A")), Props(("RootNamespace", "B")));
+
+        Reasons(result, TrackingNames.Namespace).Should().OnlyContain(reason => Reused.Contains(reason));
+        Reasons(result, TrackingNames.Fragment).Should().OnlyContain(reason => Reused.Contains(reason));
+        OutputReasons(result).Should().OnlyContain(reason => Reused.Contains(reason));
+    }
 }

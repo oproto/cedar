@@ -15,7 +15,12 @@ internal sealed class SampleProject : IDisposable
     /// <param name="targetFramework">The target framework property line.</param>
     /// <param name="assemblyName">The assembly name. The default is the project name, Sample.</param>
     /// <param name="extraItems">Further MSBuild items, for example a reference to the assembly of another sample project.</param>
-    public SampleProject(string? targetFramework = "<TargetFramework>net10.0</TargetFramework>", string? assemblyName = null, string extraItems = "")
+    /// <param name="extraProperties">Further MSBuild properties, for example <c>OutputType</c> or <c>CedarGeneratedNamespace</c>.</param>
+    public SampleProject(
+        string? targetFramework = "<TargetFramework>net10.0</TargetFramework>",
+        string? assemblyName = null,
+        string extraItems = "",
+        string extraProperties = "")
     {
         Directory = Path.Combine(Path.GetTempPath(), "cedar-sample-" + Guid.NewGuid().ToString("N"));
         System.IO.Directory.CreateDirectory(Directory);
@@ -53,6 +58,7 @@ internal sealed class SampleProject : IDisposable
                 <Nullable>enable</Nullable>
                 <RestorePackagesPath>{Path.Combine(Directory, "packages")}</RestorePackagesPath>
                 {(assemblyName is null ? string.Empty : $"<AssemblyName>{assemblyName}</AssemblyName>")}
+                {extraProperties}
               </PropertyGroup>
               <ItemGroup>
                 <PackageReference Include="Oproto.Cedar" Version="{PackageVersion}" />
@@ -77,6 +83,30 @@ internal sealed class SampleProject : IDisposable
         Path.GetFileNameWithoutExtension(PackagePath).Substring("Oproto.Cedar.".Length);
     /// <summary>The compiled assembly of a project that was built with the default configuration, <c>bin/Debug/net10.0</c> unless another framework is given.</summary>
     public string BuiltAssemblyPath(string assemblyName, string framework = "net10.0") => Path.Combine(Directory, "bin", "Debug", framework, assemblyName + ".dll");
+
+    /// <summary>Runs the built console project <c>dotnet &lt;assembly&gt;.dll</c> and returns the exit code and the combined output.</summary>
+    public BuildResult Run(string assemblyName, string framework = "net10.0")
+    {
+        var startInfo = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet")
+        {
+            WorkingDirectory = Directory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        startInfo.ArgumentList.Add(BuiltAssemblyPath(assemblyName, framework));
+        startInfo.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        using var process = Process.Start(startInfo)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(BuildTimeout))
+        {
+            process.Kill(entireProcessTree: true);
+            throw new TimeoutException($"The sample did not finish in {BuildTimeout}.");
+        }
+        process.WaitForExit();
+        return new BuildResult(process.ExitCode, output.Result + error.Result);
+    }
 
     public string BinCedar => Path.Combine(Directory, "bin", "cedar");
     public void WriteFile(string name, string text) => File.WriteAllText(Path.Combine(Directory, name), text);

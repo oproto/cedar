@@ -1084,7 +1084,7 @@ public class DiagnosticTests
         run.Diagnostics.Should().BeEmpty();
         using var document = System.Text.Json.JsonDocument.Parse(run.SchemaJson!);
         document.RootElement.GetProperty("T").GetProperty("actions").TryGetProperty("a\"b\nc", out _).Should().BeTrue();
-        var names = run.OutputCompilation.GetTypeByMetadataName("Oproto.Cedar.Generated.CedarActionNames+A");
+        var names = run.GeneratedType("CedarActionNames+A");
         names!.GetMembers("X").OfType<IFieldSymbol>().Single().ConstantValue.Should().Be("a\"b\nc");
     }
 
@@ -1865,7 +1865,7 @@ public class DiagnosticTests
 
     // ---- the generated CedarTypeNames --------------------------------------------------------------------------------
     private static string ConstantOf(GeneratorRun run, string metadataName, string member) =>
-        (string)run.OutputCompilation.GetTypeByMetadataName(metadataName)!.GetMembers(member).OfType<IFieldSymbol>().Single().ConstantValue!;
+        (string)run.GeneratedType(metadataName)!.GetMembers(member).OfType<IFieldSymbol>().Single().ConstantValue!;
     [Fact]
     public void TypeNames_AStubAndALocalTypeWithOneLastSegment_AreBothValid_AndTheStubMemberKeepsItsNamespace()
     {
@@ -1874,9 +1874,9 @@ public class DiagnosticTests
             [CedarEntity] public class User { [CedarAttribute] public string Name { get; set; } = ""; }
             """, "Billing"));
         run.Diagnostics.Should().BeEmpty();
-        ConstantOf(run, "Oproto.Cedar.Generated.CedarTypeNames+Entities", "Identity_User").Should().Be("Identity::User");
-        ConstantOf(run, "Oproto.Cedar.Generated.CedarTypeNames+Entities", "User").Should().Be("Billing::User");
-        ConstantOf(run, "Oproto.Cedar.Generated.CedarTypeNames", "ActionType").Should().Be("Billing::Action");
+        ConstantOf(run, "CedarTypeNames+Entities", "Identity_User").Should().Be("Identity::User");
+        ConstantOf(run, "CedarTypeNames+Entities", "User").Should().Be("Billing::User");
+        ConstantOf(run, "CedarTypeNames", "ActionType").Should().Be("Billing::Action");
     }
     [Fact]
     public void TypeNames_AnEntityNamedLikeTheCommonTypesClass_AndARecordNamedLikeTheEntitiesClass_AreValid()
@@ -1959,7 +1959,7 @@ public class DiagnosticTests
         var run = GeneratorHarness.Run(Sources.Bare("[CedarRecord] public class Marker { }", "Only"));
         run.Diagnostics.Should().BeEmpty();
         run.TypeNamesSource.Should().Contain("internal static class CommonTypes").And.NotContain("class Entities");
-        ConstantOf(run, "Oproto.Cedar.Generated.CedarTypeNames+CommonTypes", "Marker").Should().Be("Only::Marker");
+        ConstantOf(run, "CedarTypeNames+CommonTypes", "Marker").Should().Be("Only::Marker");
     }
     [Fact]
     public void TypeNames_AStubWithoutAQualifiedName_HasNoConstant_AndTheOutputStillCompiles()
