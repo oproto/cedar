@@ -196,10 +196,10 @@ public class Invoice
 If a type carries several Cedar attributes, it is resolved as an entity first, then as a stub, then as a record.
 
 ## Generated type names
-The generator also emits `Oproto.Cedar.Generated.CedarTypeNames`, an `internal static class`, so that code can name a type without a string literal, for example when it builds an authorization request. It has one nested class for the entity types, one for the common types and one constant for the action type.
+The generator also emits `CedarTypeNames`, an `internal static class` in the namespace `<AssemblyName>.Cedar.Generated` (`Billing.Cedar.Generated` in these examples, see [Generated classes](README.md#generated-classes)), so that code can name a type without a string literal, for example when it builds an authorization request. It has one nested class for the entity types, one for the common types and one constant for the action type.
 ```csharp
 using Oproto.Cedar;
-using Oproto.Cedar.Generated;
+using Billing.Cedar.Generated;
 [assembly: CedarNamespace("Billing")]
 [CedarExternal("Identity::User")]
 public sealed class UserRef { }

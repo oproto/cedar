@@ -49,9 +49,17 @@ internal static class TestAssembly
         }
         return path;
     }
-    /// <summary>The source of a <c>CedarFragment</c> class like the one the generator emits.</summary>
-    public static string FragmentSource(string? @namespace, string? schemaJson, string? externalsJson, string? policiesJson = null) =>
-        "namespace Oproto.Cedar.Generated { internal static class CedarFragment {"
+    /// <summary>
+    /// The source of a <c>CedarFragment</c> class like the one the generator emits, in the namespace <paramref name="generatedNamespace"/>
+    /// (<c>Subject.Cedar.Generated</c>, the default of the assembly <c>Subject</c>, when it is not given).
+    /// </summary>
+    public static string FragmentSource(
+        string? @namespace,
+        string? schemaJson,
+        string? externalsJson,
+        string? policiesJson = null,
+        string generatedNamespace = "Subject.Cedar.Generated") =>
+        "namespace " + generatedNamespace + " { internal static class CedarFragment {"
         + Member("Namespace", @namespace)
         + Member("SchemaJson", schemaJson)
         + Member("ExternalsJson", externalsJson)

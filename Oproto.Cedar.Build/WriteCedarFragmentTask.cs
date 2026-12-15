@@ -5,7 +5,7 @@ using MSBuildTask = Microsoft.Build.Utilities.Task;
 namespace Oproto.Cedar.Build;
 /// <summary>
 /// Writes <c>&lt;AssemblyName&gt;.cedarschema.json</c>, <c>&lt;AssemblyName&gt;.cedarexternals.json</c> and,
-/// when the project has policies, <c>&lt;AssemblyName&gt;.cedarpolicies.json</c> from the <c>Oproto.Cedar.Generated.CedarFragment</c> constants of the compiled assembly.
+/// when the project has policies, <c>&lt;AssemblyName&gt;.cedarpolicies.json</c> from the constants of the generated <c>CedarFragment</c> class of the compiled assembly (found by name, in any namespace).
 /// </summary>
 /// <remarks>
 /// The type is public because MSBuild can only load public task classes. The task ships inside the
@@ -55,6 +55,16 @@ public sealed class WriteCedarFragmentTask : MSBuildTask
             Log.LogError("Oproto.Cedar: cannot read the compiled assembly '{0}': {1}", AssemblyPath, e.Message);
             return false;
         }
+        if (result.Fragments.Count > 1)
+        {
+            Log.LogError(
+                "Oproto.Cedar: the assembly '{0}' has more than one CedarFragment class, in the namespaces {1}. " +
+                "The source generator emits one, so another source declares a class with that name and one of its constants. Remove or rename it.",
+                AssemblyName,
+                string.Join(", ", result.Fragments.Select(fragment => "'" + fragment.GeneratedNamespace + "'")));
+            return false;
+        }
+
         if (result.Fragment is null)
         {
             if (result.HasCedarTypes)

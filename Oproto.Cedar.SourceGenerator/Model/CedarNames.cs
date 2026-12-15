@@ -66,7 +66,7 @@ internal static class CedarNames
     public const string ContextVariable = "context";
 
     // ---- generated code -----------------------------------------------------------------------------------------
-    public const string GeneratedNamespace = "Oproto.Cedar.Generated";
+    // The namespace of the generated classes is per assembly, see GeneratedNamespaceRules.
     public const string ActionNamesClass = "CedarActionNames";
     public const string ActionNamesFile = "CedarActionNames.g.cs";
     // The constants of the qualified type names. One place to rename them.

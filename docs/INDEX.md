@@ -30,6 +30,11 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 ## C
 **CedarFragment (generated class)**
 - [Cedar Schema](schema/README.md#how-it-works)
+- [Generated classes and their namespace](schema/README.md#generated-classes)
+
+**CedarGeneratedNamespace (MSBuild property)**
+- [Cedar Schema](schema/README.md#cedargeneratednamespace)
+- [Diagnostics: CEDAR014](schema/diagnostics.md#cedar014)
 **CedarActionNames (generated constants)**
 - [Actions](policies/actions.md#the-generated-constants)
 
@@ -48,7 +53,7 @@ Alphabetical index of what the Oproto.Cedar documentation covers today.
 - [Design Decisions](design/README.md)
 **Deferred work**
 - [Roadmap](ROADMAP.md)
-**Diagnostics (CEDAR001 to CEDAR013)**
+**Diagnostics (CEDAR001 to CEDAR014)**
 - [Diagnostics](schema/diagnostics.md)
 **Diagnostics of the merge (CEDARM001 to CEDARM102)**
 - [Merge Diagnostics](merge/diagnostics.md)

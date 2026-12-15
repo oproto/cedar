@@ -342,11 +342,11 @@ when { context.token.scope.contains("invoices/read") };
 
 ## The generated constants
 
-For each project with actions, the generator emits `CedarActionNames.g.cs`. It declares `Oproto.Cedar.Generated.CedarActionNames`, an `internal static class` with one nested `internal static class` per `[CedarActions]` type and one `public const string` per action.
+For each project with actions, the generator emits `CedarActionNames.g.cs`. It declares `CedarActionNames`, an `internal static class` in the namespace `<AssemblyName>.Cedar.Generated` (`Billing.Cedar.Generated` in these examples, see [Generated classes](../schema/README.md#generated-classes)), with one nested `internal static class` per `[CedarActions]` type and one `public const string` per action.
 
 ```csharp
 using Oproto.Cedar;
-using Oproto.Cedar.Generated;
+using Billing.Cedar.Generated;
 
 [assembly: CedarNamespace("Billing")]
 

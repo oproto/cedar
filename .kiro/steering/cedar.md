@@ -4,7 +4,7 @@ Compact reference for the Cedar schema, action and policy API of Oproto.Cedar. `
 
 `Oproto.Cedar` and `Oproto.Cedar.Merge` target `net8.0` and `net10.0`. `net8.0` is transitional and is removed when .NET 8 is no longer supported in AWS Lambda. The generator output compiles with C# 12, the language version of the .NET 8 SDK.
 
-All types are in the namespace `Oproto.Cedar`. The generator ships inside the `Oproto.Cedar` package and runs at build time. It emits `Oproto.Cedar.Generated.CedarFragment`, `Oproto.Cedar.Generated.CedarTypeNames` and, for actions, `Oproto.Cedar.Generated.CedarActionNames`.
+All types are in the namespace `Oproto.Cedar`. The generator ships inside the `Oproto.Cedar` package and runs at build time. It emits `CedarFragment`, `CedarTypeNames` and, for actions, `CedarActionNames`, all in the namespace `<AssemblyName>.Cedar.Generated` of the project (the examples below use an assembly named `Billing`: `Billing.Cedar.Generated`). The namespace is per assembly, so two Cedar assemblies never declare the same type. `CedarGeneratedNamespace` replaces it (see Generated output).
 
 ## Setup
 
@@ -117,7 +117,7 @@ An action is a field with `[CedarAction]` in a type with `[CedarActions]`. A `co
 
 ```csharp
 using Oproto.Cedar;
-using Oproto.Cedar.Generated;
+using Billing.Cedar.Generated;
 
 [assembly: CedarNamespace("Billing")]
 
@@ -258,7 +258,7 @@ public static class InvoicePolicies
 
 ```csharp
 using Oproto.Cedar;
-using Oproto.Cedar.Generated;
+using Billing.Cedar.Generated;
 
 [assembly: CedarNamespace("Billing")]
 
@@ -282,13 +282,16 @@ public static class TypeNames
 }
 ```
 
-`CedarTypeNames` is an `internal static class` in `Oproto.Cedar.Generated`. The member of a local type is its C# simple name, and the member of a stub is its declared name with `::` replaced by `_` (`Identity::User` is `Entities.Identity_User`). Members are sorted ordinally and a C# keyword gets `@`. `Entities` needs an entity or a stub, `CommonTypes` needs a record, `ActionType` is always there. It is emitted when the project has an entity, record or stub and no `CEDAR` error. Two equal member names in one nested class, or a member named `Entities` in `Entities` or `CommonTypes` in `CommonTypes`, are `CEDAR006`.
+`CedarTypeNames` is an `internal static class` in the generated namespace. The member of a local type is its C# simple name, and the member of a stub is its declared name with `::` replaced by `_` (`Identity::User` is `Entities.Identity_User`). Members are sorted ordinally and a C# keyword gets `@`. `Entities` needs an entity or a stub, `CommonTypes` needs a record, `ActionType` is always there. It is emitted when the project has an entity, record or stub and no `CEDAR` error. Two equal member names in one nested class, or a member named `Entities` in `Entities` or `CommonTypes` in `CommonTypes`, are `CEDAR006`.
 
-The build task in the `Oproto.Cedar` package (`build/Oproto.Cedar.targets`) reads these constants from the compiled assembly after `CoreCompile` and writes `<AssemblyName>.cedarschema.json` (`SchemaJson`), `<AssemblyName>.cedarexternals.json` (`ExternalsJson`) and, when the project has policies, `<AssemblyName>.cedarpolicies.json` (`PoliciesJson`) to `bin/cedar/` of the project, each with one trailing `\n`. Do not write the files in code. Only a direct `PackageReference` to `Oproto.Cedar` gets the task. A project without Cedar types writes nothing. The build deletes stale files first. Cedar types, actions or policies without a `CedarFragment` (a `CEDAR` error lowered to a warning or `none`) fail the build with an `Oproto.Cedar:` error.
+The generated namespace is `<AssemblyName>.Cedar.Generated`. The assembly name is split at each dot, every character that an identifier cannot contain becomes `_`, and a segment that is empty becomes `_`. A segment that starts with a digit or is a C# keyword gets a leading `_` (`My-App` is `My_App.Cedar.Generated`, `Acme.2Go` is `Acme._2Go.Cedar.Generated`). An assembly without a name gets `Cedar.Generated`. The MSBuild property `CedarGeneratedNamespace` replaces the whole namespace for all three classes. It must be dot-separated identifiers, without keyword, digit start, empty segment or `@`, else `CEDAR014`. A test project that sees the internals of two Cedar assemblies uses `Platform.Cedar.Generated.CedarTypeNames` and `Tenants.Cedar.Generated.CedarTypeNames` side by side.
+
+The build task in the `Oproto.Cedar` package (`build/Oproto.Cedar.targets`) finds the `CedarFragment` class by its name in any namespace (more than one is an error), reads these constants from the compiled assembly after `CoreCompile` and writes `<AssemblyName>.cedarschema.json` (`SchemaJson`), `<AssemblyName>.cedarexternals.json` (`ExternalsJson`) and, when the project has policies, `<AssemblyName>.cedarpolicies.json` (`PoliciesJson`) to `bin/cedar/` of the project, each with one trailing `\n`. Do not write the files in code. Only a direct `PackageReference` to `Oproto.Cedar` gets the task. A project without Cedar types writes nothing. The build deletes stale files first. Cedar types, actions or policies without a `CedarFragment` (a `CEDAR` error lowered to a warning or `none`) fail the build with an `Oproto.Cedar:` error.
 
 ```xml
 <PropertyGroup>
   <GenerateCedarFragment>false</GenerateCedarFragment>                    <!-- default true -->
+  <CedarGeneratedNamespace>Billing.Generated</CedarGeneratedNamespace>   <!-- default <AssemblyName>.Cedar.Generated -->
   <CedarFragmentOutputDirectory>artifacts/cedar</CedarFragmentOutputDirectory> <!-- default $(BaseOutputPath)cedar -->
 </PropertyGroup>
 ```
@@ -317,6 +320,7 @@ All are errors. Any error suppresses `CedarFragment`, `CedarActionNames` and `Ce
 | `CEDAR011` | A type in a typed policy scope or `Entity<T>` is not a local entity or stub |
 | `CEDAR012` | The action of a typed policy is not a `[CedarAction]` field of a `[CedarActions]` type |
 | `CEDAR013` | A generic base class has marked properties, a base does not resolve, or a marked property of a base class of another assembly is typed as a record, entity or stub of another assembly |
+| `CEDAR014` | `CedarGeneratedNamespace` is not a valid C# namespace |
 
 ## Merge tool
 `Oproto.Cedar.Merge` (library) and `Oproto.Cedar.Merge.Tool` (command `cedar-merge`) merge the files of several projects. Not published yet: run `dotnet Oproto.Cedar.Merge.Tool.dll`.
@@ -342,4 +346,4 @@ Console.WriteLine(result.Succeeded ? result.SchemaJson : string.Join("\n", resul
 ## Validate the output
 `cedar-merge merge --cedar-validate` runs `cedar validate` on the merged result. For one project alone, join the policy statements with `jq -r '[.policies[].statement] | join("\n\n")' x.cedarpolicies.json > policies.cedar` and run `cedar validate --schema x.cedarschema.json --schema-format json --policies policies.cedar`. A reference to a type that no fragment defines fails with `failed to resolve type` there, and with `CEDARM020` or `CEDARM022` in the merge. `tests/fixtures/cedar/validate.sh` merges the example with an owner fragment and validates it.
 ## Documentation snippets
-A `csharp` fence that declares Cedar types needs its own `[assembly: CedarNamespace("...")]`, because the snippet assembly is separate from the fixture assembly. A snippet that uses `Ulid` compiles against a stand-in struct from `tools/docs-validate/Fixtures/default/Ulid.cs`.
+A `csharp` fence that declares Cedar types needs its own `[assembly: CedarNamespace("...")]`, because the snippet assembly is separate from the fixture assembly. The snippet assembly is named `Billing`, so a snippet that uses the generated classes writes `using Billing.Cedar.Generated;`. A snippet that uses `Ulid` compiles against a stand-in struct from `tools/docs-validate/Fixtures/default/Ulid.cs`.

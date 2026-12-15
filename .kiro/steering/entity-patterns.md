@@ -241,6 +241,31 @@ public class Invoice
 [CedarRecord] public class Invoice { }
 ```
 
+## Generated classes
+
+```csharp
+// ✅ CORRECT: the generated classes are in <AssemblyName>.Cedar.Generated (these examples are an assembly named Billing)
+using Oproto.Cedar;
+using Billing.Cedar.Generated;
+
+[assembly: CedarNamespace("Billing")]
+
+[CedarEntity]
+public class Invoice { }
+
+public static class TypeNames
+{
+    public const string InvoiceType = CedarTypeNames.Entities.Invoice;
+}
+```
+
+```csharp skip
+// ❌ INCORRECT: the generated classes are not in one namespace shared by all assemblies
+using Oproto.Cedar.Generated;
+```
+
+Set the MSBuild property `CedarGeneratedNamespace` to use another namespace (a valid C# namespace, else `CEDAR014`). Two assemblies that both declare Cedar types can be used side by side with their own namespaces, for example in a test project with `InternalsVisibleTo`.
+
 ## Actions
 
 ```csharp
@@ -328,6 +353,7 @@ public static Policy P => Policy.Permit(
 | Pattern | Correct | Incorrect |
 |---------|---------|-----------|
 | Namespace | `[assembly: CedarNamespace("Billing")]` | no attribute, or relying on the C# namespace |
+| Generated classes | `using <AssemblyName>.Cedar.Generated;`, or the namespace set by `CedarGeneratedNamespace` | `using Oproto.Cedar.Generated;`, an invalid `CedarGeneratedNamespace` (`CEDAR014`) |
 | Exported property | `[CedarAttribute]` | an unmarked property |
 | Optional attribute | `string?`, `int?` or `Presence = CedarPresence.Optional` | a separate flag property |
 | Enum | `[CedarEnum(CedarEnumRepresentation.String)]` | an unmarked enum |
@@ -358,4 +384,5 @@ public static Policy P => Policy.Permit(
 11. **Wrong scope type**: `Is<T>`, `IsIn`, `In`, `Equals` and `Entity<T>` take an entity or a stub of the project (`CEDAR011`).
 12. **Undeclared action**: a policy names a `[CedarAction]` field, not a string literal (`CEDAR012`).
 13. **Unreadable base class**: a generic base class with marked properties, a base that does not resolve, or a library base property typed as a record, entity or stub of another assembly (`CEDAR013`).
-14. **Snippets in documentation**: a `csharp` fence that declares Cedar types carries its own `[assembly: CedarNamespace(...)]`.
+14. **Invalid generated namespace**: `CedarGeneratedNamespace` must be dot-separated identifiers, no keyword, no digit start, no empty segment (`CEDAR014`).
+15. **Snippets in documentation**: a `csharp` fence that declares Cedar types carries its own `[assembly: CedarNamespace(...)]`.

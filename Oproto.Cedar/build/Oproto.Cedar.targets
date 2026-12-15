@@ -2,9 +2,13 @@
     <!--
         Writes <AssemblyName>.cedarschema.json, <AssemblyName>.cedarexternals.json and, when the project has
         policies, <AssemblyName>.cedarpolicies.json after the project compiles.
-        The files hold the Oproto.Cedar.Generated.CedarFragment constants that the source generator emitted.
+        The files hold the constants of the CedarFragment class that the source generator emitted. The class is in the namespace
+        <AssemblyName>.Cedar.Generated, together with CedarActionNames and CedarTypeNames, so two assemblies never declare the same type.
+        The task finds the class by its name, in any namespace.
 
         Properties:
+          CedarGeneratedNamespace       The C# namespace of the generated classes. Default: <AssemblyName>.Cedar.Generated, with every
+                                        character that an identifier cannot contain replaced by _. An invalid value is the error CEDAR014.
           GenerateCedarFragment         false turns the whole thing off. Default: true.
           CedarFragmentOutputDirectory  Where the files go. Default: $(BaseOutputPath)cedar, normally bin/cedar.
                                         A relative value resolves against the project directory.
@@ -15,6 +19,11 @@
     <PropertyGroup>
         <CedarBuildTaskAssembly Condition="'$(CedarBuildTaskAssembly)' == ''">$(MSBuildThisFileDirectory)Oproto.Cedar.Build.dll</CedarBuildTaskAssembly>
     </PropertyGroup>
+    <!-- Lets the source generator read the property as build_property.CedarGeneratedNamespace. -->
+    <ItemGroup>
+        <CompilerVisibleProperty Include="CedarGeneratedNamespace" />
+    </ItemGroup>
+
     <UsingTask TaskName="Oproto.Cedar.Build.WriteCedarFragmentTask" AssemblyFile="$(CedarBuildTaskAssembly)" />
     <!-- Computed inside a target because BaseOutputPath is defined after the package targets are imported. -->
     <Target Name="_CedarResolveFragmentDirectory">

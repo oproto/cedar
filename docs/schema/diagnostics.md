@@ -2,11 +2,11 @@
 title: "Diagnostics"
 category: "schema"
 order: 14
-keywords: ["diagnostics", "CEDAR001", "CEDAR002", "CEDAR003", "CEDAR004", "CEDAR005", "CEDAR006", "CEDAR007", "CEDAR008", "CEDAR009", "CEDAR010", "CEDAR011", "CEDAR012", "CEDAR013", "errors"]
+keywords: ["diagnostics", "CEDAR001", "CEDAR002", "CEDAR003", "CEDAR004", "CEDAR005", "CEDAR006", "CEDAR007", "CEDAR008", "CEDAR009", "CEDAR010", "CEDAR011", "CEDAR012", "CEDAR013", "CEDAR014", "CedarGeneratedNamespace", "errors"]
 ---
 [Documentation](../README.md) > [Cedar Schema](README.md) > Diagnostics
 # Diagnostics
-The source generator reports thirteen diagnostics. All of them are errors, and the generator emits no `CedarFragment` while one exists, so a broken fragment never looks usable. The help link of each diagnostic points to the heading with its ID on this page.
+The source generator reports fourteen diagnostics. All of them are errors, and the generator emits no `CedarFragment` while one exists, so a broken fragment never looks usable. The help link of each diagnostic points to the heading with its ID on this page.
 
 | ID | Title |
 |----|-------|
@@ -23,6 +23,7 @@ The source generator reports thirteen diagnostics. All of them are errors, and t
 | [CEDAR011](#cedar011) | Policy type is not a Cedar entity or stub |
 | [CEDAR012](#cedar012) | Action is not declared |
 | [CEDAR013](#cedar013) | Base class cannot be read |
+| [CEDAR014](#cedar014) | Generated namespace is not valid |
 
 In the documentation validator a generator error fails a snippet with the cause `generator`, reported on the first line of the block. Each example below that is meant to fail is a `csharp skip` fence marked with ❌.
 
@@ -608,4 +609,23 @@ public abstract class Audited
 }
 [CedarEntity]
 public class Invoice : Audited { }
+```
+
+## CEDAR014
+
+**Generated namespace is not valid.** The MSBuild property `CedarGeneratedNamespace` sets the C# namespace of the generated classes `CedarFragment`, `CedarActionNames` and `CedarTypeNames`, and its value is not a valid namespace. A valid value is dot-separated identifiers: no empty segment (`a..b`), no character that an identifier cannot contain (`My-App`, `a b`), no segment that starts with a digit (`1abc`), no C# keyword as a segment (`a.class`) and no `@` escape. The diagnostic has no source location. It is reported only when the project declares Cedar types, actions or policies, and the generator emits nothing while it exists.
+
+```xml
+<!-- ❌ CEDAR014: a hyphen cannot be part of a namespace -->
+<PropertyGroup>
+  <CedarGeneratedNamespace>My-App.Generated</CedarGeneratedNamespace>
+</PropertyGroup>
+```
+
+**Fix.** Write a valid namespace, or remove the property to use the default, `<AssemblyName>.Cedar.Generated`. See [Generated classes](README.md#generated-classes).
+
+```xml
+<PropertyGroup>
+  <CedarGeneratedNamespace>MyApp.Generated</CedarGeneratedNamespace>
+</PropertyGroup>
 ```

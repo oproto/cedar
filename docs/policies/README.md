@@ -18,8 +18,8 @@ Oproto.Cedar declares the actions of a project and its policies in code, next to
 | Output | Content |
 |--------|---------|
 | `"actions"` in `<AssemblyName>.cedarschema.json` | One entry per declared action, with its `appliesTo` principal, resource and context types |
-| `Oproto.Cedar.Generated.CedarActionNames` | One `const string` per action, so code can name an action without a string literal. Only when the project declares actions. |
-| `Oproto.Cedar.Generated.CedarTypeNames.ActionType` | The qualified action type, for example `Billing::Action`. It is one of the constants of the generated type names, see [Generated type names](../schema/declaring-entities.md#generated-type-names). |
+| `CedarActionNames` in `<AssemblyName>.Cedar.Generated` | One `const string` per action, so code can name an action without a string literal. Only when the project declares actions. |
+| `CedarTypeNames.ActionType` in `<AssemblyName>.Cedar.Generated` | The qualified action type, for example `Billing::Action`. It is one of the constants of the generated type names, see [Generated type names](../schema/declaring-entities.md#generated-type-names). |
 | `CedarFragment.PoliciesJson` | The policy manifest as a `const string`. Only when the project declares policies. |
 | `<AssemblyName>.cedarpolicies.json` | The policy manifest, written by the build task to `bin/cedar/` |
 

@@ -147,8 +147,11 @@ internal sealed record PolicyModel(
     LocationInfo? Location,
     EquatableArray<DiagnosticInfo> Diagnostics);
 
-/// <summary>The value of the assembly's <c>CedarNamespace</c> attribute. <c>Name</c> is null when it is missing.</summary>
-internal sealed record NamespaceInfo(string? Name, string AssemblyName);
+/// <summary>
+/// The value of the assembly's <c>CedarNamespace</c> attribute (<c>Name</c> is null when it is missing), the assembly name and the value of
+/// the MSBuild property <c>CedarGeneratedNamespace</c> (null when it is not set or empty).
+/// </summary>
+internal sealed record NamespaceInfo(string? Name, string AssemblyName, string? GeneratedNamespaceOverride = null);
 
 /// <summary>One constant of the generated type names: the C# member name and the qualified Cedar name that is its value.</summary>
 internal sealed record TypeNameEntry(string MemberName, string QualifiedName);
@@ -162,6 +165,7 @@ internal sealed record TypeNamesModel(string ActionType, EquatableArray<TypeName
 /// <c>Actions</c> are the actions of the schema without source positions, empty when there are none or an error was found.
 /// <c>PoliciesJson</c> is the policy manifest, and is null when the project has no policy or an error was found.
 /// <c>TypeNames</c> is null when the project declares no entity, record or stub, or an error was found.
+/// <c>GeneratedNamespace</c> is the C# namespace of the generated classes, and is null when nothing is emitted.
 /// </summary>
 internal sealed record FragmentResult(
     EquatableArray<DiagnosticInfo> Diagnostics,
@@ -170,7 +174,8 @@ internal sealed record FragmentResult(
     string? ExternalsJson,
     EquatableArray<ActionModel> Actions,
     string? PoliciesJson,
-    TypeNamesModel? TypeNames)
+    TypeNamesModel? TypeNames,
+    string? GeneratedNamespace)
 {
-    public static readonly FragmentResult Empty = new FragmentResult(default, null, null, null, default, null, null);
+    public static readonly FragmentResult Empty = new FragmentResult(default, null, null, null, default, null, null, null);
 }

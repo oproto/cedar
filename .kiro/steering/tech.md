@@ -40,7 +40,7 @@ dotnet test tools/docs-validate.Tests -c Release
 ```
 
 ### Build task output and integration tests
-The `Oproto.Cedar.Build` task is bundled into the `Oproto.Cedar` package (`build/Oproto.Cedar.targets`, `build/Oproto.Cedar.Build.dll`). After every build of a project with Cedar types it writes `<AssemblyName>.cedarschema.json` and `<AssemblyName>.cedarexternals.json`, and `<AssemblyName>.cedarpolicies.json` when the project has policies, to `bin/cedar/` (`GenerateCedarFragment`, `CedarFragmentOutputDirectory`). `Oproto.Cedar.IntegrationTests` packs `Oproto.Cedar`, builds small sample projects offline against the local `.nupkg` and checks the output (about 30 seconds):
+The `Oproto.Cedar.Build` task is bundled into the `Oproto.Cedar` package (`build/Oproto.Cedar.targets`, `build/Oproto.Cedar.Build.dll`). After every build of a project with Cedar types it writes `<AssemblyName>.cedarschema.json` and `<AssemblyName>.cedarexternals.json`, and `<AssemblyName>.cedarpolicies.json` when the project has policies, to `bin/cedar/` (`GenerateCedarFragment`, `CedarFragmentOutputDirectory`). The task finds the generated `CedarFragment` class by name in any namespace: the generated classes are in `<AssemblyName>.Cedar.Generated`, or in the namespace of the property `CedarGeneratedNamespace` (the targets file lists it as a `CompilerVisibleProperty`, and a project that imports the targets file by path gets it the same way). `Oproto.Cedar.IntegrationTests` packs `Oproto.Cedar`, builds small sample projects offline against the local `.nupkg` and checks the output (about 30 seconds):
 ```bash
 dotnet test Oproto.Cedar.IntegrationTests
 ```

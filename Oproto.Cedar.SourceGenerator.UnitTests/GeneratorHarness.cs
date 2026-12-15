@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Oproto.Cedar.SourceGenerator.UnitTests;
 
@@ -27,7 +28,9 @@ internal sealed class GeneratorRun
             ?.ToString();
         // The consts are read through the symbols of the output compilation. That proves that the generated literals
         // compile and that the compiler reads back exactly the text the generator wrote.
-        var fragment = outputCompilation.GetTypeByMetadataName("Oproto.Cedar.Generated.CedarFragment");
+        // The namespace of the generated classes belongs to the assembly, so the class is looked up by its name.
+        var fragment = FindType(outputCompilation.Assembly.GlobalNamespace, "CedarFragment");
+        GeneratedNamespace = fragment?.ContainingNamespace.ToDisplayString();
         Namespace = Const(fragment, "Namespace");
         SchemaJson = Const(fragment, "SchemaJson");
         ExternalsJson = Const(fragment, "ExternalsJson");
@@ -49,6 +52,15 @@ internal sealed class GeneratorRun
 
     /// <summary>The text of CedarTypeNames.g.cs, or null when the generator did not emit it.</summary>
     public string? TypeNamesSource { get; }
+    /// <summary>The C# namespace of the generated classes, or null when the generator did not emit CedarFragment.</summary>
+    public string? GeneratedNamespace { get; }
+
+    /// <summary>
+    /// A generated type of the output compilation by its name below the generated namespace: <c>CedarTypeNames+Entities</c>.
+    /// </summary>
+    public INamedTypeSymbol? GeneratedType(string nameInNamespace) =>
+        GeneratedNamespace is null ? null : OutputCompilation.GetTypeByMetadataName(GeneratedNamespace + "." + nameInNamespace);
+
     public string? Namespace { get; }
 
     public string? SchemaJson { get; }
@@ -77,6 +89,24 @@ internal sealed class GeneratorRun
             var generated = new HashSet<SyntaxTree>(Result.GeneratedTrees);
             return CompilationErrors.Where(d => d.Location.SourceTree is { } tree && generated.Contains(tree)).ToList();
         }
+    }
+
+    private static INamedTypeSymbol? FindType(INamespaceSymbol container, string name)
+    {
+        foreach (var type in container.GetTypeMembers(name))
+        {
+            return type;
+        }
+
+        foreach (var child in container.GetNamespaceMembers())
+        {
+            if (FindType(child, name) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     private static string? Const(INamedTypeSymbol? type, string name) =>
@@ -135,9 +165,13 @@ internal static class GeneratorHarness
 
     public static GeneratorRun Run(IEnumerable<string> sources) => Run(CreateCompilation(sources));
 
-    public static GeneratorRun Run(CSharpCompilation compilation)
+    /// <summary>Runs the generator with MSBuild properties, as the build passes them (<c>CedarGeneratedNamespace</c>).</summary>
+    public static GeneratorRun Run(string source, IReadOnlyDictionary<string, string> buildProperties) =>
+        Run(CreateCompilation(source), buildProperties);
+
+    public static GeneratorRun Run(CSharpCompilation compilation, IReadOnlyDictionary<string, string>? buildProperties = null)
     {
-        var driver = CreateDriver(compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions, trackSteps: false);
+        var driver = CreateDriver(compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions, trackSteps: false, buildProperties);
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
         var run = new GeneratorRun(diagnostics, outputCompilation, driver.GetRunResult());
 
@@ -167,12 +201,15 @@ internal static class GeneratorHarness
         return MetadataReference.CreateFromImage(stream.ToArray());
     }
 
-    public static GeneratorDriver CreateDriver(CSharpParseOptions? parseOptions = null, bool trackSteps = false) =>
+    public static GeneratorDriver CreateDriver(
+        CSharpParseOptions? parseOptions = null,
+        bool trackSteps = false,
+        IReadOnlyDictionary<string, string>? buildProperties = null) =>
         CSharpGeneratorDriver.Create(
             generators: new[] { new CedarSourceGenerator().AsSourceGenerator() },
             additionalTexts: null,
             parseOptions: parseOptions ?? DefaultParseOptions,
-            optionsProvider: null,
+            optionsProvider: buildProperties is null ? null : new BuildPropertiesProvider(buildProperties),
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: trackSteps));
 
     private static IReadOnlyList<MetadataReference> CreateReferences()
@@ -186,5 +223,38 @@ internal static class GeneratorHarness
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
             .ToList();
+    }
+}
+
+/// <summary>The analyzer config options that the build writes for the compiler visible MSBuild properties: <c>build_property.Name</c>.</summary>
+internal sealed class BuildPropertiesProvider : AnalyzerConfigOptionsProvider
+{
+    private readonly Options _global;
+
+    public BuildPropertiesProvider(IReadOnlyDictionary<string, string> buildProperties)
+    {
+        _global = new Options(buildProperties.ToDictionary(pair => "build_property." + pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase));
+    }
+
+    public override AnalyzerConfigOptions GlobalOptions => _global;
+
+    public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => Options.Empty;
+
+    public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => Options.Empty;
+
+    private sealed class Options : AnalyzerConfigOptions
+    {
+        public static readonly Options Empty = new(new Dictionary<string, string>());
+
+        private readonly IReadOnlyDictionary<string, string> _values;
+
+        public Options(IReadOnlyDictionary<string, string> values) => _values = values;
+
+        public override bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value)
+        {
+            var found = _values.TryGetValue(key, out var text);
+            value = text;
+            return found;
+        }
     }
 }

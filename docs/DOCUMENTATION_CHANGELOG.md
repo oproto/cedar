@@ -46,6 +46,22 @@ Each entry follows this structure:
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-14]
+
+### Removed or Renamed: the namespace of the generated classes
+
+**Affected pages:** `docs/schema/README.md`, `docs/schema/declaring-entities.md`, `docs/policies/actions.md`, `docs/policies/README.md`, `docs/getting-started/README.md`, `docs/INDEX.md`, `docs/design/README.md`, `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md`, `.kiro/steering/structure.md`, `.kiro/steering/tech.md`
+
+- `using Oproto.Cedar.Generated;` is now `using <AssemblyName>.Cedar.Generated;`. `CedarFragment`, `CedarActionNames` and `CedarTypeNames` are in the namespace of the assembly that declares the Cedar types, so two Cedar assemblies never declare the same type and a project that sees the internals of both can use both. `Oproto.Cedar.Generated` does not exist. The examples use an assembly named `Billing`, so they write `using Billing.Cedar.Generated;`.
+- The namespace is built from the assembly name: split at each dot, a character that an identifier cannot contain becomes `_`, and a segment that is empty becomes `_`. A segment that starts with a digit or is a C# keyword gets a leading `_` (`My-App` is `My_App.Cedar.Generated`).
+
+### Newly Documented: `CedarGeneratedNamespace` and `CEDAR014`
+
+**Affected pages:** `docs/schema/README.md`, `docs/schema/diagnostics.md`, `docs/INDEX.md`, `.kiro/steering/cedar.md`, `.kiro/steering/entity-patterns.md`
+
+- The MSBuild property `CedarGeneratedNamespace` replaces the default namespace of the three generated classes. It must be a valid C# namespace, otherwise the generator reports the new error `CEDAR014` ("Generated namespace is not valid") and emits nothing.
+- The build task finds `CedarFragment` by its name in any namespace, so the files in `bin/cedar` do not depend on the namespace. More than one `CedarFragment` class in an assembly is a build error.
 ## [2026-12-09]
 ### Newly Documented: schema size warning `CEDARM102`
 **Affected pages:** `docs/merge/profiles.md`, `docs/merge/cli.md`, `docs/merge/diagnostics.md`, `docs/merge/library.md`, `docs/merge/README.md`, `docs/INDEX.md`, `.kiro/steering/cedar.md`
